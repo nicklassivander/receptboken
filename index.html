@@ -1972,6 +1972,14 @@ html:has(body.barmode){--sb-tr:#06120e;--sb-th:#c9a55c;--sb-hi:#e2c48a}
 .pf-lnote svg{width:15px;height:15px;flex:none;color:var(--brass,#9c7a3c)}
 #pff .err{margin-top:10px}
 .pf-forgot{background:none;border:0;padding:0;font:inherit;color:var(--brass,#9c7a3c);text-decoration:underline;cursor:pointer}
+/* Sökfältet: eget rensa-kryss i guld (A, dec 2026) */
+.search .sqw{flex:1;min-width:0;position:relative;display:flex}
+.search .sqw input{flex:1;width:100%;min-width:0}
+.search .sqw:has(.qx) input{padding-right:50px}
+#q::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
+.qx{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--brass,#9c7a3c);background:rgba(201,165,92,.12);color:var(--brass,#9c7a3c);font:15px/1 var(--sans,sans-serif);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.qx:hover{background:rgba(201,165,92,.25)}
+body.noir #app .qx{border-color:#c9a55c;color:#e2c48a}
 </style>
 </head>
 <body>

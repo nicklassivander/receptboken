@@ -303,6 +303,8 @@ window.addEventListener("popstate", e => {
   // Överhoppad post (en ruta som stängts med ×): gå vidare i samma riktning
   if (st.dup) { inAppSteps = Math.max(0, inAppSteps - 1); goingBack ? history.back() : history.forward(); return; }
   if (st.sheet && sameView) return;
+  // Tillbaka från en sökning: töm sökfältet (startsidan utan sökning)
+  if (v.name === "list" && !st.s && filter.q) { filter.q = ""; aiSearch = null; }
   if (v.name === "edit" && !draft) { view = v.id ? { name: "detail", id: v.id } : { name: "list" }; }
   else view = v.id ? { name: v.name, id: v.id } : { name: v.name };
   if (view.name !== "edit") draft = null;
@@ -401,7 +403,7 @@ function renderList(){
     ${loadNote ? `<div class="notice">${esc(loadNote)}</div>` : ""}
     ${recipes.length ? `
     <div class="search">
-      <input id="q" type="search" placeholder="Sök rätt, ingrediens, tagg …" value="${esc(filter.q)}">
+      <span class="sqw"><input id="q" type="search" placeholder="Sök rätt, ingrediens, tagg …" value="${esc(filter.q)}">${filter.q ? `<button class="qx" data-a="qclear" aria-label="Rensa sökningen">✕</button>` : ""}</span>
       <select id="sort" aria-label="Sortera">
         <option value="new">Senast sparad</option>
         <option value="cooked">Senast lagad</option>
@@ -445,7 +447,7 @@ function renderList(){
   const q = document.getElementById("q");
   if (q) {
     q.addEventListener("input", e => {
-      filter.q = e.target.value; const pos = e.target.selectionStart; renderList(); const n = document.getElementById("q"); n.focus(); n.setSelectionRange(pos, pos);
+      const wasQ = !!filter.q; filter.q = e.target.value; searchMark(wasQ); const pos = e.target.selectionStart; renderList(); const n = document.getElementById("q"); n.focus(); n.setSelectionRange(pos, pos);
       // Pappa (kostar) frågas bara med knapparna – inget automatiskt
     });
     // Enter/Sök på tangentbordet: stäng bara tangentbordet så träffarna syns
@@ -1083,9 +1085,10 @@ document.addEventListener("click", async e => {
       markOpened(el.dataset.id);
       detailState = { mode: "mine", servings: null, done: {}, tab: "ing", notesEdit: false, notesDraft: null };
       view = { name: "detail", id: el.dataset.id }; render(); window.scrollTo(0, 0); break;
-    case "home": e.preventDefault(); if (view.name === "list") break; goBack(); break;
+    case "home": e.preventDefault(); if (view.name === "list") { if (filter.q) searchClear(); else window.scrollTo(0, 0); break; } goBack(); break;
+    case "qclear": e.preventDefault(); searchClear(); break;
     case "help": view = { name: "help" }; render(); window.scrollTo(0, 0); break;
-    case "allrecipes": filter = { ...filter, tags: [], fav: false, mine: false, cookedMe: false }; render(); break;
+    case "allrecipes": filter = { ...filter, tags: [], fav: false, mine: false, cookedMe: false }; if (filter.q) { searchClear(); break; } render(); break;
     case "ftoggle": filterOpen = !filterOpen; render(); break;
     case "fclose": filterOpen = false; render(); break;
     case "fmore": filterMore = !filterMore; render(); break;
@@ -5493,3 +5496,29 @@ async function pwForgot(){
   if (err) { $id("pwErr").textContent = "Länken gick inte iväg: " + err; return; }
   closeSheet(); toast("Vi har skickat en inloggningslänk till din e-post. Öppna den och välj nytt lösenord under Konto – då behövs inte det gamla.");
 }
+
+// Sökningen i historiken (A, dec 2026): första tecknet lägger en post, så att
+// Tillbaka/svep går till startsidan. Kryss, loggan, Esc och "Alla" rensar.
+function searchMark(wasQ){
+  var st = history.state || {};
+  if (view.name !== "list") return;
+  if (!wasQ && filter.q) {
+    history.replaceState({ ...st, y: window.scrollY }, "");
+    history.pushState({ v: { name: "list", id: null }, i: ++histIdx, s: 1 }, "");
+    inAppSteps++;
+  } else if (wasQ && !filter.q && st.s) {
+    history.replaceState({ ...st, s: 0, dup: 1 }, "");
+  }
+}
+function searchClear(){
+  var st = history.state || {};
+  var a = document.activeElement; if (a && a.id === "q") a.blur();
+  if (st.s && inAppSteps > 0) { history.back(); return; }
+  filter.q = ""; aiSearch = null;
+  if (st.s) history.replaceState({ ...st, s: 0, dup: 1 }, "");
+  render(); window.scrollTo(0, 0);
+}
+document.addEventListener("keydown", function(e){
+  if (e.key !== "Escape" || view.name !== "list" || !filter.q || sheetIsOpen() || $id("shEdBg")) return;
+  e.preventDefault(); searchClear();
+});
