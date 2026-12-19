@@ -130,12 +130,13 @@ function subscribe(){
   if (subscribed) return; subscribed = true;
   sb.channel("recept")
     .on("postgres_changes", { event: "*", schema: "public", table: "recipes" }, p => {
-      if (p.eventType === "DELETE") { if (String(p.old.id || "").startsWith("_cook_")) { cookNowRow(p.old.id, null); if (view.name === "list") render(); return; } recipes = recipes.filter(r => r.id !== p.old.id); }
+      if (p.eventType === "DELETE") { if (String(p.old.id || "").startsWith("_cook_")) { cookNowRow(p.old.id, null); if (view.name === "list" || view.name === "bar") render(); return; } recipes = recipes.filter(r => r.id !== p.old.id); }
       else if (p.new.id === SETTINGS_ID) { customTagGroups = (p.new.data || {}).groups || null; }
       else if (String(p.new.id).startsWith("_cook_")) {
         const changed = cookNowRow(p.new.id, p.new.data);
         if (me && p.new.id === "_cook_" + String(me).toLowerCase()) applyRemoteCook(p.new.data);
-        else if (changed && view.name === "list") render();
+        else if (changed && (view.name === "list" || view.name === "bar")) render();
+        else if (changed && view.name === "detail") kitchenNowRender();
         return;
       }
       else {
@@ -321,6 +322,7 @@ function goBack(){
   else { view = { name: "list" }; draft = null; render(); window.scrollTo(0, 0); }
 }
 function render(){
+  if (view.name === "detail") cookFocus(view.id);   // flera rätter: den man tittar på är "framme"
   setTimeout(renderCookBar, 0);
   $app.classList.toggle("wide", view.name === "list" || view.name === "bar");
   syncHistory();
@@ -534,7 +536,7 @@ function renderDetail(){
       <h2>Gör så här</h2>
       ${steps.length ? `<ol class="steps${cs && steps.some(x => x.startsWith("#")) ? " secmode" : ""}">${cs && steps.some(x => x.startsWith("#")) ? secStepsHtml(steps) : (() => { let n = 0; return steps.map((s, i) => s.startsWith("#")
           ? (n = 0, `<li class="group">${esc(s.replace(/^#+\s*/, ""))}</li>`)
-          : `<li class="${detailState.done["s" + i] ? "done" : ""}${cs && i === nextIdx ? " nextstep" : ""}" data-n="${++n}" data-a="tick" data-k="s${i}"><span class="sbox" role="checkbox" aria-checked="${!!detailState.done["s" + i]}" aria-label="Steg ${n} klart"></span>${esc(s)}${cs ? timerButtons(s, i, n) : ""}</li>`).join(""); })()}</ol>`
+          : `<li class="${detailState.done["s" + i] ? "done" : ""}${cs && i === nextIdx ? " nextstep" : ""}" data-n="${++n}" data-a="tick" data-k="s${i}"><span class="sbox" role="checkbox" aria-checked="${!!detailState.done["s" + i]}" aria-label="Steg ${n} klart"></span>${esc(s)}${cs ? timerButtons(s, i, n) : ""}</li>`).join(""); })()}</ol>${cs ? cookDoneRowHtml(steps) : ""}`
         : `<p class="meta">Inga steg ifyllda.</p>`}
     </div>
     <button class="cnext" data-a="ctab" data-t="${(detailState.tab || "ing") === "ing" ? "steps" : "ing"}">${(detailState.tab || "ing") === "ing" ? "Till Gör så här →" : "← Till ingredienserna"}</button>
@@ -1148,7 +1150,7 @@ document.addEventListener("click", async e => {
     case "timerask": TM_ASK = el.dataset.id; if (view.name === "detail") render(); else renderCookBar(); break;
     case "timerno": TM_ASK = null; if (view.name === "detail") render(); else renderCookBar(); break;
     case "timernew": openTimerSheet(); break;
-    case "cookbar": openCookRecipe(); break;
+    case "cookbar": openCookRecipe(el.dataset.id); break;
     case "ctab": {
       detailState.tab = el.dataset.t; render();
       const c = document.getElementById("cook");
@@ -2451,12 +2453,19 @@ function askVariantOrOriginal(base){
 // Samma kastrull med ånga som för "lagade" i Senaste i köket
 const PAN_SVG = `<svg class="panico" viewBox="2.5 2.5 19 19" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16v5a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M2.5 12.5H4M20 12.5h1.5"/><path d="M8.5 9c-.8-1 .8-2 0-3M12 9c-.8-1 .8-2 0-3M15.5 9c-.8-1 .8-2 0-3"/></svg>`;
 let cookSession = null;
+// Flera recept samtidigt (3A, dec 2026): cookSession = rätten man tittar på, cookMore = övriga pågående
+var cookMore = [];
 const COOK_KEY = () => "cook:" + (me || "");
 function loadCook(){ try { cookSession = JSON.parse(localStorage.getItem(COOK_KEY()) || "null"); } catch { cookSession = null; } if (cookSession && loaded && !recipes.find(r => r.id === cookSession.recipeId)) cookSession = null;
+  try { cookMore = JSON.parse(localStorage.getItem("cookMore:" + (me || "")) || "[]") || []; } catch { cookMore = []; }
   // Glömd matlagning: efter 12 timmar utan aktiv timer avslutas den tyst (räknas inte som lagad)
-  if (cookSession && Date.now() - (cookSession.startedAt || 0) > 12 * 36e5 && !(cookSession.timers || []).some(t => t.end > Date.now())) { cookSession = null; saveCook(); } }
+  const stale = s => !s || !s.recipeId || (loaded && !recipes.find(r => r.id === s.recipeId)) || (Date.now() - (s.startedAt || 0) > 12 * 36e5 && !(s.timers || []).some(t => t.end > Date.now()));
+  const n = cookMore.length; cookMore = cookMore.filter(s => !stale(s));
+  if (cookSession && stale(cookSession)) { cookSession = cookMore.shift() || null; saveCook(); }
+  else if (!cookSession && cookMore.length) { cookSession = cookMore.shift(); saveCook(); }
+  else if (n !== cookMore.length) saveCook(); }
 function saveCook(){ writeCookLocal(Math.max(Date.now(), cookLocalAt() + 1)); pushCook(); }   // alltid nyare än det vi senast såg, även om klockorna skiljer
-function writeCookLocal(at){ try { cookSession ? localStorage.setItem(COOK_KEY(), JSON.stringify(cookSession)) : localStorage.removeItem(COOK_KEY()); localStorage.setItem("cookAt:" + (me || ""), String(at)); } catch {} }
+function writeCookLocal(at){ try { cookSession ? localStorage.setItem(COOK_KEY(), JSON.stringify(cookSession)) : localStorage.removeItem(COOK_KEY()); cookMore.length ? localStorage.setItem("cookMore:" + (me || ""), JSON.stringify(cookMore)) : localStorage.removeItem("cookMore:" + (me || "")); localStorage.setItem("cookAt:" + (me || ""), String(at)); } catch {} }
 const cookLocalAt = () => { try { return +localStorage.getItem("cookAt:" + (me || "")) || 0; } catch { return 0; } };
 // Synk mellan enheter: matlagningen sparas också i en egen rad i databasen (_cook_<e-post>)
 const COOK_ROW = () => "_cook_" + String(me || "").toLowerCase();
@@ -2465,7 +2474,7 @@ function pushCook(){
   if (!me || !sb) return;
   clearTimeout(cookPushT);
   cookPushT = setTimeout(() => {
-    sb.from("recipes").upsert({ id: COOK_ROW(), data: { cook: true, addedBy: me, session: cookSession, updatedAt: cookLocalAt() } }).then(({ error }) => { if (error && !cookSyncWarned) { cookSyncWarned = true; toast("Kunde inte synka matlagningen till dina andra enheter: " + error.message); } }, () => {});
+    sb.from("recipes").upsert({ id: COOK_ROW(), data: { cook: true, addedBy: me, session: cookSession, more: cookMore, updatedAt: cookLocalAt() } }).then(({ error }) => { if (error && !cookSyncWarned) { cookSyncWarned = true; toast("Kunde inte synka matlagningen till dina andra enheter: " + error.message); } }, () => {});
   }, 400);
 }
 function applyRemoteCook(d){
@@ -2475,14 +2484,14 @@ function applyRemoteCook(d){
   if (at < cookLocalAt()) { pushCook(); return; }   // vi har nyare (t.ex. ändrat offline)
   cookSession = d.session || null;
   if (cookSession && !recipes.find(r => r.id === cookSession.recipeId)) cookSession = null;
+  cookMore = (Array.isArray(d.more) ? d.more : []).filter(s => s && recipes.find(r => r.id === s.recipeId));
+  if (!cookSession && cookMore.length) cookSession = cookMore.shift();
+  if (view.name === "detail") cookFocus(view.id);   // bara lokalt: vilken rätt som är "framme" synkas inte tillbaka
   writeCookLocal(at);
   if (view.name !== "edit") render(); else renderCookBar();
 }
 function startCooking(r){
-  if (cookSession && cookSession.recipeId !== r.id) {
-    const other = recipes.find(x => x.id === cookSession.recipeId);
-    if (other && !confirm(`Du lagar redan ${other.title}. Vill du avsluta den och börja med ${r.title}?`)) return;
-  }
+  if (!cookParkFor(r)) return;
   cookSession = { recipeId: r.id, startedAt: Date.now(), servings: detailState.servings ?? r.servings ?? null, done: detailState.done || {}, timers: [] };
   saveCook();
   wakeWanted = true;
@@ -2493,9 +2502,11 @@ function startCooking(r){
 }
 function endCooking(){
   (cookSession && cookSession.timers || []).forEach(t => sb.rpc("recipe_timer_cancel", { p_id: t.id }).then(() => {}, () => {}));
-  cookSession = null; saveCook(); wakeWanted = false; syncWakeLock();
+  cookSession = cookMore.shift() || null; saveCook();   // nästa pågående rätt (om någon) tar över
+  if (!cookSession) { wakeWanted = false; syncWakeLock(); }
 }
-function openCookRecipe(){
+function openCookRecipe(id){
+  if (id) cookFocus(id);
   if (!cookSession) return;
   const r = recipes.find(x => x.id === cookSession.recipeId); if (!r) { endCooking(); render(); return; }
   if (!(view.name === "detail" && view.id === r.id)) {
@@ -2576,7 +2587,7 @@ function openTimerSheet(){
 function stopTimer(id){
   if (!cookSession) return;
   TM_ASK = null;
-  cookSession.timers = (cookSession.timers || []).filter(t => t.id !== id); saveCook(); if (view.name === "detail") render(); else renderCookBar();
+  cookAll().forEach(s => { s.timers = (s.timers || []).filter(t => t.id !== id); }); saveCook(); if (view.name === "detail") render(); else renderCookBar();
   sb.rpc("recipe_timer_cancel", { p_id: id }).then(() => {}, () => {});
 }
 
@@ -2626,23 +2637,37 @@ function renderCookBar(){
   let bar = document.getElementById("cookbar");
   if (!cookSession && me) loadCook();
   const appEl = document.getElementById("app");
-  const show = cookSession && me && view.name !== "edit" && appEl && !appEl.classList.contains("hidden");
-  if (!show) { if (bar) bar.remove(); document.body.classList.remove("has-cookbar"); return; }
-  const r = recipes.find(x => x.id === cookSession.recipeId); if (!r) { if (bar) bar.remove(); return; }
-  if (!bar) { bar = document.createElement("div"); bar.id = "cookbar"; bar.className = "cookbar"; document.body.appendChild(bar); }
-  // I receptlistan ligger den direkt under sidhuvudet och följer med uppåt när man scrollar; annars uppe i högra hörnet
-  const hdr = view.name === "list" ? $app.querySelector("header.top") : null;
-  if (hdr) { if (bar.previousElementSibling !== hdr) hdr.after(bar); bar.classList.add("inflow"); }
-  else { if (bar.parentNode !== document.body) document.body.appendChild(bar); bar.classList.remove("inflow"); }
+  try { kitchenNowRender(); } catch (e) { console.warn(e); }
+  // Startsidan (2B, dec 2026): raden "I köket nu" visar pågående lagning i stället för pastillen
+  const show = cookSession && me && view.name !== "edit" && view.name !== "list" && appEl && !appEl.classList.contains("hidden");
+  let stack = document.getElementById("cookstack");
+  if (!show) { if (stack) stack.remove(); else if (bar) bar.remove(); document.body.classList.remove("has-cookbar"); return; }
+  const r = recipes.find(x => x.id === cookSession.recipeId); if (!r) { if (stack) stack.remove(); return; }
+  // Uppe i högra hörnet: en pastill per rätt (3A, dec 2026) – den man tittar på överst, övriga mindre under
+  if (!stack) { stack = document.createElement("div"); stack.id = "cookstack"; stack.className = "cookstack"; document.body.appendChild(stack); }
+  if (!bar) { bar = document.createElement("div"); bar.id = "cookbar"; bar.className = "cookbar"; }
+  if (bar.parentNode !== stack) stack.prepend(bar);
+  bar.classList.remove("inflow");
+  const more = cookMore.map(s => [s, recipes.find(x => x.id === s.recipeId)]).filter(([, x]) => x);
+  stack.querySelectorAll(".cb-sm").forEach(x => x.remove());
+  more.forEach(([s, x]) => {
+    const st = x.steps || [], rl = st.filter(y => !y.startsWith("#"));
+    const dn = st.filter((y, i) => !y.startsWith("#") && (s.done || {})["s" + i]).length;
+    const tm = (s.timers || []).slice().sort((a, b) => a.end - b.end)[0];
+    const el = document.createElement("div"); el.className = "cookbar cb-sm";
+    el.innerHTML = `<button class="cb-main" data-a="cookbar" data-id="${esc(x.id)}"><span class="pan" aria-hidden="true">${PAN_SVG}</span><span class="t"><span>${isDrink(x) ? "Blandar nu" : "Lagar nu"}${rl.length ? ` · steg ${Math.min(dn + 1, rl.length)}/${rl.length}` : ""}</span><b>${esc(x.title || "")}</b></span></button>${tm ? `<button class="tm ${tm.end <= Date.now() ? "ring" : ""}" data-a="cookbar" data-id="${esc(x.id)}"><span data-end="${tm.end}">${tm.end <= Date.now() ? "Klar!" : "⏱ " + fmtLeft(tm.end - Date.now())}</span></button>` : ""}`;
+    stack.appendChild(el);
+  });
   // Göm den svävande pastillen när rutan "Du lagar det här" syns – annars täcker den Klar!/Avbryt
   if (cookHeadObs) { cookHeadObs.disconnect(); cookHeadObs = null; }
   bar.classList.remove("behind");
   const head = document.querySelector(".cooking-head");
-  if (head && !hdr && "IntersectionObserver" in window) {
-    cookHeadObs = new IntersectionObserver(es => { const b = document.getElementById("cookbar"); if (b) b.classList.toggle("behind", es.some(e => e.isIntersecting)); });
+  if (head && "IntersectionObserver" in window) {
+    cookHeadObs = new IntersectionObserver(es => { const b = document.getElementById("cookbar"); if (b) b.classList.toggle("behind", es.some(e => e.isIntersecting)); cookStackCover(); });
     cookHeadObs.observe(head);
   }
   document.body.classList.add("has-cookbar");
+  cookStackCover();
   const steps = r.steps || [], real = steps.filter(x => !x.startsWith("#"));
   const done = steps.filter((x, i) => !x.startsWith("#") && (cookSession.done || {})["s" + i]).length;
   const timers = (cookSession.timers || []).slice().sort((a, b) => a.end - b.end);
@@ -2659,9 +2684,9 @@ function beep(){
   try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch {}
 }
 setInterval(() => {
-  if (!cookSession || !(cookSession.timers || []).length) return;
+  if (!cookSession || !cookAll().some(s => (s.timers || []).length)) return;
   let rang = false;
-  for (const t of cookSession.timers) {
+  for (const t of cookAll().flatMap(s => s.timers || [])) {
     if (t.end <= Date.now() && !t.rung) {
       t.rung = true; rang = true; beep(); toast(`⏰ Klart: ${t.label}`);
       if (document.visibilityState === "visible") sb.rpc("recipe_timer_cancel", { p_id: t.id }).then(() => {}, () => {});
@@ -2670,7 +2695,7 @@ setInterval(() => {
   }
   if (rang) { saveCook(); renderCookBar(); }
   showAlarm();
-  document.querySelectorAll("#cookbar [data-end]").forEach(el => { const left = +el.dataset.end - Date.now(); el.textContent = left <= 0 ? "Klar!" : "⏱ " + fmtLeft(left); el.parentElement.classList.toggle("ring", left <= 0); });
+  document.querySelectorAll("#cookstack [data-end]").forEach(el => { const left = +el.dataset.end - Date.now(); el.textContent = left <= 0 ? "Klar!" : "⏱ " + fmtLeft(left); el.parentElement.classList.toggle("ring", left <= 0); });
 }, 1000);
 document.addEventListener("click", () => { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch {} }, { once: true });
 
@@ -2678,26 +2703,27 @@ document.addEventListener("click", () => { try { audioCtx = audioCtx || new (win
 let alarmBeeps = 0, alarmLastBeep = 0;
 function showAlarm(){
   const box = document.getElementById("alarm");
-  const due = cookSession && document.visibilityState === "visible" ? (cookSession.timers || []).filter(t => t.end <= Date.now()).sort((a, b) => a.end - b.end)[0] : null;
+  const due = cookSession && document.visibilityState === "visible" ? cookAll().flatMap(s => s.timers || []).filter(t => t.end <= Date.now()).sort((a, b) => a.end - b.end)[0] : null;
   if (!due) { if (box) box.remove(); alarmBeeps = 0; return; }
+  const cs = cookOfTimer(due.id) || cookSession;   // rätten som timern hör till (kan vara en annan än den som är framme)
   if (box && box.dataset.id === due.id) {   // redan uppe: påminn med ljud var 6:e sekund en stund
     if (Date.now() - alarmLastBeep > 6000 && alarmBeeps < 15) { alarmLastBeep = Date.now(); alarmBeeps++; beep(); }
     return;
   }
   if (box) box.remove();
-  const r = recipes.find(x => x.id === cookSession.recipeId);
+  const r = recipes.find(x => x.id === cs.recipeId);
   const steps = (r && r.steps) || [];
   const idx = due.k && /^s\d+$/.test(due.k) ? +due.k.slice(1) : -1;
   const numOf = i => steps.slice(0, i + 1).filter(x => !x.startsWith("#")).length;
   let next = -1;
-  for (let j = (idx >= 0 ? idx : -1) + 1; j < steps.length; j++) if (!steps[j].startsWith("#") && !(cookSession.done || {})["s" + j] && j !== idx) { next = j; break; }
-  if (idx < 0) next = steps.findIndex((x, j) => !x.startsWith("#") && !(cookSession.done || {})["s" + j]);
+  for (let j = (idx >= 0 ? idx : -1) + 1; j < steps.length; j++) if (!steps[j].startsWith("#") && !(cs.done || {})["s" + j] && j !== idx) { next = j; break; }
+  if (idx < 0) next = steps.findIndex((x, j) => !x.startsWith("#") && !(cs.done || {})["s" + j]);
   const nextDur = next >= 0 ? parseDurations(steps[next])[0] : null;
   const el = document.createElement("div");
   el.id = "alarm"; el.className = "alarm-bg"; el.dataset.id = due.id;
   el.innerHTML = `<div class="alarm" role="alertdialog" aria-labelledby="alarmT">
     <div class="alarm-ico" aria-hidden="true">⏰</div>
-    <h2 id="alarmT">Timern är klar</h2>
+    <h2 id="alarmT">Timern är klar</h2>${cookMore.length && r ? `<p class="alarm-rec">${esc(r.title || "")}</p>` : ""}
     <p class="alarm-what">${idx >= 0 ? `<small>Steg ${numOf(idx)}</small>${esc(steps[idx])}` : esc(due.label || "Egen timer")}</p>
     ${next >= 0 ? `<div class="alarm-next"><small>Nästa · steg ${numOf(next)}</small>${esc(steps[next])}</div>` : (r ? `<div class="alarm-next"><small>Nästa</small>Alla steg är klara – smaklig måltid!</div>` : "")}
     <div class="alarm-btns">
@@ -2710,10 +2736,10 @@ function showAlarm(){
   el.querySelectorAll("[data-al]").forEach(b => b.onclick = () => {
     const a = b.dataset.al;
     el.remove();
-    if ((a === "next" || a === "nexttimer") && idx >= 0 && cookSession) { cookSession.done = { ...(cookSession.done || {}), ["s" + idx]: true }; if (view.name === "detail" && view.id === cookSession.recipeId) detailState.done = cookSession.done; }
+    if ((a === "next" || a === "nexttimer") && idx >= 0 && cs) { cs.done = { ...(cs.done || {}), ["s" + idx]: true }; if (view.name === "detail" && view.id === cs.recipeId) detailState.done = cs.done; }
     stopTimer(due.id);
-    if (a === "nexttimer" && nextDur) startTimer(nextDur.ms, `Steg ${numOf(next)}: ${nextDur.label}`, "s" + next);
-    if (a !== "ok") openCookRecipe(); else if (view.name === "detail") render();
+    if (a === "nexttimer" && nextDur) { cookFocus(cs.recipeId); startTimer(nextDur.ms, `Steg ${numOf(next)}: ${nextDur.label}`, "s" + next); }
+    if (a !== "ok") openCookRecipe(cs.recipeId); else if (view.name === "detail") render();
     try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch {}
   });
 }
@@ -2729,7 +2755,7 @@ clearBadge();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") { clearBadge(); if (me) logOpen(); }   // appen återupptas ur bakgrunden räknas också som öppnad
   if (document.visibilityState !== "visible" || !cookSession) return;
-  (cookSession.timers || []).filter(t => t.end <= Date.now()).forEach(t => sb.rpc("recipe_timer_cancel", { p_id: t.id }).then(() => {}, () => {}));
+  cookAll().flatMap(s => s.timers || []).filter(t => t.end <= Date.now()).forEach(t => sb.rpc("recipe_timer_cancel", { p_id: t.id }).then(() => {}, () => {}));
   try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch {}
   showAlarm();
 });
@@ -5255,18 +5281,21 @@ function barWeekPick(all, byName, day){
 // Pågående matlagning läses ur allas _cook_<e-post>-rader. Visas tills Klar!/Avbryt eller i högst 6 timmar. Inte drinkar.
 var COOKING_NOW = {};
 function cookNowRow(id, d){
-  var email = String(id).slice(6).toLowerCase(), s = d && d.session, old = COOKING_NOW[email];
-  if (s && s.recipeId && s.startedAt) COOKING_NOW[email] = { by: email, recipeId: s.recipeId, startedAt: +s.startedAt };
-  else delete COOKING_NOW[email];
-  var nw = COOKING_NOW[email];
-  return !old !== !nw || (old && nw && (old.recipeId !== nw.recipeId || old.startedAt !== nw.startedAt));
+  // Flera rätter (dec 2026): en lista per person, med avbockade steg så att andra ser hur långt det har kommit
+  var email = String(id).slice(6).toLowerCase(), old = JSON.stringify(COOKING_NOW[email] || null);
+  var list = d ? [d.session].concat(Array.isArray(d.more) ? d.more : []) : [];
+  list = list.filter(function(s){ return s && s.recipeId && s.startedAt; }).map(function(s){ return { by: email, recipeId: s.recipeId, startedAt: +s.startedAt, done: s.done || {} }; });
+  if (list.length) COOKING_NOW[email] = list; else delete COOKING_NOW[email];
+  return old !== JSON.stringify(COOKING_NOW[email] || null);
 }
 function cookNowEvents(){
   var out = [], lim = Date.now() - 6 * 36e5;
   Object.keys(COOKING_NOW).forEach(function(k){
-    var c = COOKING_NOW[k], r = recipes.find(function(x){ return x.id === c.recipeId; });
-    if (!r || c.startedAt < lim) return;
-    out.push({ ts: c.startedAt, by: c.by, r: r, kind: "cooking" });
+    (COOKING_NOW[k] || []).forEach(function(c){
+      var r = recipes.find(function(x){ return x.id === c.recipeId; });
+      if (!r || c.startedAt < lim) return;
+      out.push({ ts: c.startedAt, by: c.by, r: r, kind: "cooking", done: c.done });
+    });
   });
   return out.sort(function(a, b){ return b.ts - a.ts; });
 }
@@ -5290,10 +5319,7 @@ function nfKindOn(prefs, k){ return k === "cooking" ? !!prefs && prefs[k] === tr
 var BAR_SHAKER = '<svg viewBox="0 0 24 32" width="18" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M10 2.5h4l.6 3h-5.2z"/><path d="M8 5.5h8l1 5H7z"/><path d="M7 10.5h10l-1.5 19h-7z"/><path d="M9 15h6"/></svg>';
 function barMixing(r){ return !!(cookSession && r && cookSession.recipeId === r.id); }
 function barMixStart(r){
-  if (cookSession && cookSession.recipeId !== r.id) {
-    var other = recipes.find(function(x){ return x.id === cookSession.recipeId; });
-    if (other && !confirm("Du " + (isDrink(other) ? "blandar" : "lagar") + " redan " + other.title + ". Vill du avsluta den och börja blanda " + r.title + "?")) return;
-  }
+  if (!cookParkFor(r)) return;
   barMixedNow[r.id] = false;
   cookSession = { recipeId: r.id, startedAt: Date.now(), servings: detailState.servings ?? 1, done: {}, timers: [] };
   saveCook(); wakeWanted = true; syncWakeLock();
@@ -5330,14 +5356,16 @@ function tmStepRun(k, ms){
 }
 function tmShort(t){ return String(t.label || "").replace(/:\s*[^:]*$/, ""); }
 function tmStepText(t){
-  var r = cookSession && recipes.find(function(x){ return x.id === cookSession.recipeId; });
+  var ses = cookOfTimer(t.id) || cookSession;
+  var r = ses && recipes.find(function(x){ return x.id === ses.recipeId; });
   var i = t.k && /^s\d+$/.test(t.k) ? +t.k.slice(1) : -1;
   var s = r && i >= 0 ? (r.steps || [])[i] : "";
-  return s ? tmShort(t) + " · " + s : String(t.label || "Timer");
+  var pre = cookMore.length && r ? cookShortTitle(r) + " · " : "";   // flera rätter: säg vilken
+  return pre + (s ? tmShort(t) + " · " + s : String(t.label || "Timer"));
 }
 function tmDockRender(){
   var dock = document.getElementById("tmdock");
-  var timers = cookSession && me && view.name !== "edit" ? (cookSession.timers || []).slice().sort(function(a, b){ return a.end - b.end; }) : [];
+  var timers = cookSession && me && view.name !== "edit" ? cookAll().flatMap(function(s){ return s.timers || []; }).sort(function(a, b){ return a.end - b.end; }) : [];
   if (!timers.length) { if (dock) dock.remove(); document.body.classList.remove("has-tmdock"); return; }
   if (!dock) { dock = document.createElement("div"); dock.id = "tmdock"; dock.className = "tmdock"; dock.setAttribute("aria-label", "Timrar"); document.body.appendChild(dock); }
   document.body.classList.add("has-tmdock");
@@ -5359,9 +5387,11 @@ function tmFlash(t){
   } catch (e) {}
 }
 setInterval(function(){
-  if (!cookSession || !(cookSession.timers || []).length) return;
+  if (!cookSession) return;
+  var all = cookAll().flatMap(function(s){ return s.timers || []; });
+  if (!all.length) return;
   document.querySelectorAll("[data-tid]").forEach(function(el){
-    var t = cookSession.timers.find(function(x){ return x.id === el.dataset.tid; }); if (!t) return;
+    var t = all.find(function(x){ return x.id === el.dataset.tid; }); if (!t) return;
     var l = el.querySelector(".tm-left"); if (l) l.textContent = tmLeftTxt(t);
     var arc = el.querySelector(".tm-arc"); if (arc) arc.setAttribute("stroke-dasharray", (50.3 * Math.max(0, Math.min(1, (t.end - Date.now()) / t.total))).toFixed(1) + " 50.3");
     var bar = el.querySelector(".tmd-bar"); if (bar) bar.style.width = Math.max(0, Math.min(100, (1 - (t.end - Date.now()) / t.total) * 100)).toFixed(1) + "%";
@@ -5522,3 +5552,91 @@ document.addEventListener("keydown", function(e){
   if (e.key !== "Escape" || view.name !== "list" || !filter.q || sheetIsOpen() || $id("shEdBg")) return;
   e.preventDefault(); searchClear();
 });
+
+// ---------- Laga flera recept samtidigt (3A, dec 2026) ----------
+// cookSession = rätten som är "framme" (den man tittar på); cookMore = övriga pågående. Båda synkas i _cook_-raden (session + more).
+// Vilken som är framme bestäms lokalt (cookFocus sparar inte), så två enheter som tittar på olika rätter inte bollar fram och tillbaka.
+var COOK_MAX = 4;
+function cookAll(){ return (cookSession ? [cookSession] : []).concat(cookMore); }
+function cookFocus(id){
+  if (!id || (cookSession && cookSession.recipeId === id)) return;
+  var i = cookMore.findIndex(function(s){ return s.recipeId === id; });
+  if (i < 0) return;
+  var s = cookMore.splice(i, 1)[0];
+  if (cookSession) cookMore.unshift(cookSession);
+  cookSession = s;
+  try { localStorage.setItem(COOK_KEY(), JSON.stringify(cookSession)); localStorage.setItem("cookMore:" + (me || ""), JSON.stringify(cookMore)); } catch (e) {}
+}
+function cookOfTimer(id){ return cookAll().find(function(s){ return (s.timers || []).some(function(t){ return t.id === id; }); }) || null; }
+// Innan en ny rätt startas: lägg den som pågår åt sidan (i stället för att avsluta den)
+function cookParkFor(r){
+  if (!cookSession || cookSession.recipeId === r.id) return true;
+  cookMore = cookMore.filter(function(s){ return s.recipeId !== r.id; });
+  if (cookAll().length >= COOK_MAX) { toast("Du lagar redan " + COOK_MAX + " rätter – avsluta någon först"); return false; }
+  cookMore.unshift(cookSession); cookSession = null;
+  return true;
+}
+// Övriga rätters pastiller göms bara när rutan "Du lagar det här" ligger under dem (annars täcker de Klar!/Avbryt)
+function cookStackCover(){
+  var st = document.getElementById("cookstack"); if (!st) return;
+  var h = document.querySelector(".cooking-head .cr") || document.querySelector(".cooking-head"), r = h && h.getBoundingClientRect();
+  var n = st.querySelectorAll(".cb-sm").length, b = document.getElementById("cookbar");
+  var lim = st.getBoundingClientRect().top + (b && !b.classList.contains("behind") ? b.offsetHeight + 8 : 0) + n * 58 + 6;
+  st.classList.toggle("cover", !!(r && n && r.top < lim && r.bottom > 0));
+}
+window.addEventListener("scroll", cookStackCover, { passive: true });
+function cookShortTitle(r){ try { return tickShort(r.title || ""); } catch (e) { return r.title || ""; } }
+
+// ---------- Klar-rad under stegen (1B, dec 2026) ----------
+// Syns under stegen när man lagar: "X av N steg klara" + Klar! (ram), blir guld när alla steg är kryssade.
+function cookDoneRowHtml(steps){
+  var real = steps.map(function(s, i){ return [s, i]; }).filter(function(x){ return !x[0].startsWith("#"); });
+  if (!real.length) return "";
+  var d = real.filter(function(x){ return detailState.done["s" + x[1]]; }).length, all = d === real.length;
+  return '<div class="cdone' + (all ? " all" : "") + '"><div class="cd-pg"><span>' + (all ? "Alla " + real.length + " steg klara" : d + " av " + real.length + " steg klara") + '</span><i><b style="width:' + Math.round(d / real.length * 100) + '%"></b></i></div><button class="cd-btn" data-a="cookdone">Klar!</button></div>';
+}
+
+// ---------- I köket nu / I baren nu (2B) + bricka på bilden (R2), dec 2026 ----------
+// Startsidan: pågående matlagning (alla, dina först). Baren: drinkar som blandas. Receptet: bricka på bilden när någon annan lagar det.
+function kitchenNowItems(){
+  var lim = Date.now() - 6 * 36e5, out = [];
+  cookAll().forEach(function(s){ var r = recipes.find(function(x){ return x.id === s.recipeId; }); if (r) out.push({ by: me, r: r, startedAt: +s.startedAt || Date.now(), done: s.done || {} }); });
+  Object.keys(COOKING_NOW).forEach(function(k){
+    if (k === me) return;
+    (COOKING_NOW[k] || []).forEach(function(c){
+      var r = recipes.find(function(x){ return x.id === c.recipeId; });
+      if (r && c.startedAt >= lim) out.push({ by: k, r: r, startedAt: c.startedAt, done: c.done || {} });
+    });
+  });
+  return out.map(function(e){
+    var st = e.r.steps || [], real = st.map(function(s, i){ return [s, i]; }).filter(function(x){ return !x[0].startsWith("#"); });
+    e.n = real.length; e.d = real.filter(function(x){ return e.done["s" + x[1]]; }).length;
+    return e;
+  });
+}
+function kitchenNowHtml(items, drink){
+  var av = function(e){ return '<span class="kn-av" style="background:' + avColor(e.by) + '">' + esc((nameOf(e.by) || "?")[0].toUpperCase()) + '</span>'; };
+  return '<div class="kn-wrap' + (drink ? " kn-bar" : "") + '"><div class="kn-h">' + (drink ? "I baren nu" : "I köket nu") + '</div><div class="kn-row">' + items.map(function(e){
+    var pct = e.n ? Math.max(4, Math.round(e.d / e.n * 100)) : 4;
+    var pic = drink ? (function(){ try { return barPic(e.r, barInfo(e.r)); } catch (x) { return ""; } })() : (e.r.photo ? '<img src="' + esc(e.r.photo) + '" alt="" loading="lazy">' : '<span class="kn-pan">' + PAN_SVG + '</span>');
+    return '<button class="kn-it" data-a="' + (e.by === me ? "cookbar" : "open") + '" data-id="' + esc(e.r.id) + '" title="' + esc(e.r.title || "") + '"><span class="kn-ring" style="--p:' + pct + '%"><span class="kn-pic">' + pic + '</span>' + av(e) + '</span><b>' + (e.by === me ? "Du" : esc(nameOf(e.by))) + '</b><small>' + esc(cookShortTitle(e.r)) + (e.n ? " · " + e.d + "/" + e.n : "") + '</small></button>';
+  }).join("") + '</div></div>';
+}
+function kitchenNowRender(){
+  document.querySelectorAll(".kn-wrap, .kn-hb").forEach(function(x){ x.remove(); });
+  if (!me || !loaded) return;
+  var items = kitchenNowItems();
+  if (view.name === "list") {
+    if (filter.q || filterOpen) return;
+    var food = items.filter(function(e){ return !isDrink(e.r); }), hdr = $app.querySelector("header.top");
+    if (food.length && hdr) hdr.insertAdjacentHTML("afterend", kitchenNowHtml(food, false));
+  } else if (view.name === "bar") {
+    var dr = items.filter(function(e){ return isDrink(e.r); }), bin = $app.querySelector(".bin");
+    if (dr.length && bin) bin.insertAdjacentHTML("afterbegin", kitchenNowHtml(dr, true));
+  } else if (view.name === "detail" && !barIsDrinkView()) {
+    var oth = items.filter(function(e){ return e.by !== me && e.r.id === view.id; }), hero = $app.querySelector(".hero");
+    if (!oth.length || !hero) return;
+    var e = oth[0], f = cookNowFinish(e.r, e.startedAt);
+    (hero.querySelector(".hero-cap") || hero).insertAdjacentHTML("afterbegin", '<div class="kn-hb"><span class="kn-av" style="background:' + avColor(e.by) + '">' + esc((nameOf(e.by) || "?")[0].toUpperCase()) + '</span><span class="kn-hbt">' + esc(nameOf(e.by)) + (oth.length > 1 ? " + " + (oth.length - 1) : "") + ' lagar nu<small>' + (e.n ? "steg " + Math.min(e.d + 1, e.n) + " av " + e.n : "sedan " + new Date(e.startedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })) + (f ? " · klar ca " + f : "") + '</small>' + (e.n ? '<span class="kn-pr"><i style="width:' + Math.round(e.d / e.n * 100) + '%"></i></span>' : "") + '</span></div>');
+  }
+}

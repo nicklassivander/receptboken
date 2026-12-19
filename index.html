@@ -1980,6 +1980,56 @@ html:has(body.barmode){--sb-tr:#06120e;--sb-th:#c9a55c;--sb-hi:#e2c48a}
 .qx{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--brass,#9c7a3c);background:rgba(201,165,92,.12);color:var(--brass,#9c7a3c);font:15px/1 var(--sans,sans-serif);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .qx:hover{background:rgba(201,165,92,.25)}
 body.noir #app .qx{border-color:#c9a55c;color:#e2c48a}
+/* Flera rätter samtidigt (3A, dec 2026): pastillerna staplas uppe till höger, den man tittar på överst */
+.cookstack{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:min(600px,calc(100vw - 76px));pointer-events:none}
+.cookstack>.cookbar{pointer-events:auto;position:relative;top:auto;right:auto;left:auto;bottom:auto;transform:none;max-width:100%}
+.cookstack>.cookbar.behind,.cookstack.cover>.cb-sm{display:none}
+.cookbar.cb-sm{padding:7px 10px 7px 14px;gap:10px;opacity:.95}
+.cookbar.cb-sm .cb-main{gap:11px}
+.cookbar.cb-sm .pan .panico{width:24px;height:24px}
+.cookbar.cb-sm .t b{font-size:16px}
+.cookbar.cb-sm .t span{font-size:12.5px}
+.cookbar.cb-sm .tm{font-size:15px;padding:5px 12px}
+.alarm-rec{margin:-4px 0 8px;font-family:var(--serif);font-style:italic;font-size:18px;color:var(--brass,#9c7a3c)}
+/* Klar-rad under stegen (1B, dec 2026): ram tills alla steg är kryssade, sedan guld */
+.cdone{display:flex;align-items:center;gap:16px;margin:22px 0 4px;padding:14px 0 0;border-top:1px solid var(--line,rgba(201,165,92,.3))}
+.cdone .cd-pg{flex:1;min-width:0;color:var(--muted);font-size:13.5px}
+.cdone .cd-pg i{display:block;height:3px;border-radius:2px;background:rgba(127,127,127,.22);margin-top:8px;overflow:hidden}
+.cdone .cd-pg b{display:block;height:100%;background:var(--brass,#9c7a3c);transition:width .3s}
+.cdone .cd-btn{flex:none;border:1px solid var(--brass,#9c7a3c);color:var(--brass,#9c7a3c);background:none;border-radius:999px;padding:12px 26px;font:500 14px/1 var(--sans,Jost,sans-serif);letter-spacing:.16em;text-transform:uppercase;cursor:pointer;transition:background .2s,color .2s,box-shadow .2s}
+.cdone.all .cd-pg{color:var(--ink)}
+.cdone.all .cd-btn{background:linear-gradient(180deg,#d6b46c,#b48f4a);border-color:#c9a55c;color:#1a140c;box-shadow:0 6px 22px rgba(201,165,92,.3)}
+/* I köket nu / I baren nu (2B, dec 2026): pågående lagning som runda bilder med ring för hur långt det har kommit */
+.kn-wrap{margin:14px 0 4px}
+.kn-h{display:flex;align-items:center;gap:12px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--brass,#9c7a3c)}
+.kn-h::after{content:"";flex:1;height:1px;background:var(--line,rgba(201,165,92,.3))}
+.kn-row{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;padding:12px 2px 4px}
+.kn-row::-webkit-scrollbar{display:none}
+.kn-it{flex:none;width:78px;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:center}
+.kn-ring{position:relative;width:68px;height:68px;border-radius:50%;padding:3px;background:conic-gradient(#c9a55c var(--p),rgba(127,127,127,.25) 0)}
+.kn-pic{display:block;width:100%;height:100%;border-radius:50%;overflow:hidden;border:2.5px solid var(--bg,#0e0d0c);background:#1d1a17}
+.kn-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.kn-pic svg{width:100%;height:100%;display:block}
+.kn-pan{display:grid;place-items:center;width:100%;height:100%;color:#c9a55c}.kn-pan svg{width:55%;height:55%}
+.kn-av{display:inline-grid;place-items:center;border-radius:50%;color:#fff;font:600 11px/1 var(--sans,Jost,sans-serif)}
+.kn-ring .kn-av{position:absolute;right:-3px;bottom:-3px;width:24px;height:24px;border:2px solid var(--bg,#0e0d0c)}
+.kn-it b{font-size:12.5px;font-weight:500;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kn-it small{font-size:11px;color:var(--muted);margin-top:-3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kn-bar{margin:6px 0 14px}
+@media(min-width:760px){.kn-bar{padding:0 44px}}
+.kn-bar .kn-h{color:#e2c48a}
+.kn-bar .kn-h::after{background:rgba(226,196,138,.3)}
+.kn-bar .kn-ring{background:conic-gradient(#e2c48a var(--p),rgba(255,255,255,.14) 0)}
+.kn-bar .kn-pic{border-color:#0d2a22;background:radial-gradient(circle at 50% 45%,#16392e,#0b1f19 75%)}
+.kn-bar .kn-pic svg{width:80%;height:80%;margin:10%}
+.kn-bar .kn-ring .kn-av{border-color:#0d2a22}
+.kn-bar .kn-it{color:#f3ede2}.kn-bar .kn-it small{color:rgba(243,237,226,.6)}
+/* R2 (dec 2026): bricka på receptbilden när någon annan lagar receptet */
+.kn-hb{position:relative;z-index:4;width:fit-content;margin:0 auto 12px;text-align:left;display:flex;align-items:center;gap:9px;padding:6px 14px 6px 6px;border-radius:999px;background:rgba(14,13,12,.78);border:1px solid rgba(201,165,92,.65);color:#f3ede2;font-size:13px;line-height:1.3;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.kn-hb .kn-av{width:26px;height:26px;font-size:11px;border:1px solid #c9a55c;flex:none}
+.kn-hb small{display:block;color:rgba(243,237,226,.62);font-size:11px}
+.kn-hb .kn-pr{display:block;height:2px;background:rgba(255,255,255,.15);margin-top:4px;border-radius:1px;overflow:hidden}
+.kn-hb .kn-pr i{display:block;height:100%;background:#c9a55c}
 </style>
 </head>
 <body>
