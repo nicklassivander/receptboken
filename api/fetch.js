@@ -24,7 +24,7 @@ async function checkUser(req) {
 function privateIp(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+    return a === 10 || a === 127 || a === 0 || a >= 224 || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
   }
   const v = ip.toLowerCase();
   return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80") || v.startsWith("::ffff:");
@@ -48,8 +48,20 @@ async function get(url, max, accept) {
     const r = await fetch(u, { redirect: "manual", headers: { "user-agent": UA, accept, "accept-language": "sv-SE,sv;q=0.9,en;q=0.8" }, signal: AbortSignal.timeout(12000) });
     if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { cur = new URL(r.headers.get("location"), u).toString(); continue; }
     if (!r.ok) throw new Error(`Sidan svarade ${r.status}`);
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > max) throw new Error("Sidan är för stor");
+    // läs högst max byte – avbryt direkt om sidan är större (inte först när allt är inläst)
+    if (+r.headers.get("content-length") > max) { try { await r.body.cancel(); } catch {} throw new Error("Sidan är för stor"); }
+    const parts = []; let size = 0;
+    if (r.body) {
+      const rd = r.body.getReader();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        size += value.length;
+        if (size > max) { try { await rd.cancel(); } catch {} throw new Error("Sidan är för stor"); }
+        parts.push(Buffer.from(value));
+      }
+    }
+    const buf = Buffer.concat(parts);
     return { buf, type: r.headers.get("content-type") || "", url: u.toString() };
   }
   throw new Error("För många omdirigeringar");
@@ -132,12 +144,6 @@ module.exports = async (req, res) => {
     try { findRecipes(JSON.parse(m[1].trim()), recipes); } catch {}
   }
   const rec = recipes[0] || null;
-  // bara adressen till sidans huvudbild (bildförslag från recept på nätet)
-  if (body.imageUrl) {
-    const iu = imageOf(rec, html, page.url);
-    if (!iu) return res.status(422).json({ error: "Hittade ingen bild på sidan" });
-    return res.status(200).json({ url: page.url, image: iu, title: rec && rec.name ? strip(rec.name) : "" });
-  }
   // bara adressen till sidans huvudbild (bildförslag från recept på nätet)
   if (body.imageUrl) {
     const iu = imageOf(rec, html, page.url);

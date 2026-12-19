@@ -45,10 +45,28 @@ module.exports = async (req, res) => {
     return res.status(502).json({ error: "Kunde inte nå Supabase" });
   }
 
-  // 2. Bygg frågan: en konversation, eventuellt med bilder i första meddelandet.
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }
   body = body || {};
+
+  // Dagsgräns per användare (supabase/sakerhet.sql). Saknas funktionen släpps anropet igenom som förut.
+  try {
+    const t = await fetch(`${SUPABASE_URL}/rest/v1/rpc/recipe_ai_tick`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ p_web: !!(body.web || body.fetchUrl) }),
+    });
+    if (t.ok) {
+      const u = await t.json();
+      if (u && u.ok === false) {
+        return res.status(429).json({ error: u.why === "web"
+          ? "Pappa har sökt på nätet många gånger i dag. Försök igen i morgon."
+          : "Pappa har svarat på väldigt många frågor i dag. Försök igen i morgon." });
+      }
+    }
+  } catch {}
+
+  // 2. Bygg frågan: en konversation, eventuellt med bilder i första meddelandet.
 
   let messages = Array.isArray(body.messages) ? body.messages : [];
   messages = messages
