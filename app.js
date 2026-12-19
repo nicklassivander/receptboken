@@ -4825,10 +4825,11 @@ function renderBar(){
     add(all.slice().sort((a, b) => (b.timesCooked || 0) - (a.timesCooked || 0) || (b.rating || 0) - (a.rating || 0))[0], "Mest blandad");
   }
   const slideHtml = slides.map(({ r, lbl, why }) => { const i = barInfo(r); return `<div class="bslide" data-a="open" data-id="${esc(r.id)}"><div class="bs-pic">${r.photo ? `<span class="bs-ph">${BAR_ZIG}<img src="${esc(r.photo)}" alt="" loading="lazy"></span>` : barGlassSvg(i)}</div><div class="bs-t"><span class="bsc">${lbl}</span><h3>${esc(r.title)}</h3>${why ? `<p class="bs-why">”${esc(why)}” <span>– Matilda</span></p>` : `<p>${esc(barIngNames(r))}</p>`}<span class="bbtn">Blanda ›</span></div></div>`; }).join("");
-  const rows = list.length >= BAR_ROWS_FROM;
+  // B (dec 2026): alltid stora bilder som i matlistan; radlistan bara om man väljer Lista
+  const rows = barListRows();
   const card = (r, n) => { const i = barInfo(r); return rows
     ? `<div class="brow" data-a="open" data-id="${esc(r.id)}" style="animation-delay:${Math.min(n, 12) * .05}s"><div class="br-th" style="${barBg(i)}">${barPic(r, i, { bubbles: false })}</div><div class="br-t"><h4>${esc(r.title)}</h4><p>${esc(barIngNames(r))}</p></div><span class="bsc">${esc(i.base)}</span></div>`
-    : `<div class="bcard" data-a="open" data-id="${esc(r.id)}" style="animation-delay:${Math.min(n, 12) * .06}s"><div class="bc-fr" style="${barBg(i)}">${BAR_ZIG}<div class="bc-in">${barPic(r, i)}</div></div><h4>${esc(r.title)}</h4><span class="bsc">${esc(i.base)}</span></div>`; };
+    : `<div class="bcard" data-a="open" data-id="${esc(r.id)}" style="animation-delay:${Math.min(n, 12) * .06}s"><div class="bc-fr" style="${barBg(i)}"><div class="bc-in">${barPic(r, i)}</div></div><h4>${esc(r.title)}</h4><span class="bsc">${esc(i.base)}</span><span class="bc-ing">${esc(barIngNames(r))}</span></div>`; };
   $app.innerHTML = `<div class="bar">
     <div class="bhero"><span class="b-rays" aria-hidden="true"></span>${barSkySvg()}<span class="bmist" aria-hidden="true"></span>
       <div class="btop"><a href="#" class="bback" data-a="home">‹ Recept</a></div>
@@ -4839,6 +4840,7 @@ function renderBar(){
     ${people.length > 1 ? `<div class="bchips bpeople"><span class="bp-l">Lagt till av</span>${["", ...people].map(p => `<button class="bchip ${barState.by === p ? "on" : ""}" data-a="barby" data-e="${esc(p)}">${p ? esc(nameOf(p)) : "Alla"}</button>`).join("")}</div>` : ""}
     ${slides.length && !barState.base && !barState.by ? `<div class="bcar" id="bcar">${slideHtml}</div>${slides.length > 1 ? `<div class="bdots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}` : ""}
     ${all.length ? `<div class="bsec"><span>${esc([barState.base || (barState.by ? "Drinkar" : "Alla drinkar"), barState.by ? "från " + nameOf(barState.by) : ""].filter(Boolean).join(" "))}</span></div>
+      <div class="blay"><button class="${rows ? "" : "on"}" data-a="barlayout" data-l="grid">Bilder</button><button class="${rows ? "on" : ""}" data-a="barlayout" data-l="rows">Lista</button></div>
       ${!list.length ? `<div class="bempty"><p>Inga drinkar matchar.</p></div>` : ""}
       <div class="${rows ? "brows" : "bgrid"}">${list.map(card).join("")}</div>`
     : `<div class="bempty"><p>Baren är tom än så länge.</p><p>Ge ett recept typen <b>dryck</b> så hamnar det här.</p></div>`}
@@ -5663,3 +5665,13 @@ function kitchenNowRender(){
     (hero.querySelector(".hero-cap") || hero).insertAdjacentHTML("afterbegin", '<div class="kn-hb"><span class="kn-av" style="background:' + avColor(e.by) + '">' + esc((nameOf(e.by) || "?")[0].toUpperCase()) + '</span><span class="kn-hbt">' + esc(nameOf(e.by)) + (oth.length > 1 ? " + " + (oth.length - 1) : "") + ' lagar nu<small>' + (e.n ? "steg " + Math.min(e.d + 1, e.n) + " av " + e.n : "sedan " + new Date(e.startedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })) + (f ? " · klar ca " + f : "") + '</small>' + (e.n ? '<span class="kn-pr"><i style="width:' + Math.round(e.d / e.n * 100) + '%"></i></span>' : "") + '</span></div>');
   }
 }
+
+// ---------- Barens lista: alltid stora bilder (B, dec 2026) ----------
+// Raka kort som i matlistan. Radlistan visas bara om man väljer Lista (sparas i localStorage barLayout).
+function barListRows(){ try { return localStorage.getItem("barLayout") === "rows"; } catch (e) { return false; } }
+document.addEventListener("click", function(e){
+  var el = e.target.closest && e.target.closest('[data-a="barlayout"]'); if (!el) return;
+  e.stopPropagation();
+  try { localStorage.setItem("barLayout", el.dataset.l === "rows" ? "rows" : "grid"); } catch (x) {}
+  render();
+}, true);
