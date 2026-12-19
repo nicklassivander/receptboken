@@ -4839,7 +4839,7 @@ function renderBar(){
     <div class="bhero"><span class="b-rays" aria-hidden="true"></span>${barSkySvg()}<span class="bmist" aria-hidden="true"></span>
       <div class="btop"><a href="#" class="bback" data-a="home">‹ Recept</a></div>
       <div class="bkick">Matilda's</div><h1 class="bbig bshim">BAR</h1>
-      <div class="brule"><span class="bsc">${all.length} ${all.length === 1 ? "drink" : "drinkar"} · Skål!</span></div>${BAR_FAN}</div>
+      <div class="brule"><span class="bsc">${all.length} ${all.length === 1 ? "drink" : "drinkar"} · Skål!</span></div>${BAR_FAN}${matBarBtnHtml()}</div>
     <div class="bin">
     ${bases.length > 1 && all.length > BAR_BASE_FROM ? `<div class="bchips">${["", ...bases].map(b => `<button class="bchip ${barState.base === b ? "on" : ""}" data-a="barbase" data-b="${esc(b)}">${b || "Alla"}</button>`).join("")}</div>` : ""}
     ${people.length > 1 ? `<div class="bchips bpeople"><span class="bp-l">Lagt till av</span>${["", ...people].map(p => `<button class="bchip ${barState.by === p ? "on" : ""}" data-a="barby" data-e="${esc(p)}">${p ? esc(nameOf(p)) : "Alla"}</button>`).join("")}</div>` : ""}
@@ -5712,3 +5712,46 @@ document.addEventListener("click", function(e){
   logEvent(add ? "hot_add" : "hot_view", null, { drink: h.title });
   loadWebRecipe(w).then(function(){ var c = webCache[w.url]; if (add && c && c.r && webCur === w && view.name === "web") saveWebRecipe(); });
 }, true);
+// ---------- Fråga Matilda i barens sidhuvud (C, dec 2026): allmänna frågor om baren, inte en viss drink ----------
+var MATB_PRESETS = {
+  home: { label: "Vad kan jag blanda av det jag har hemma?", prompt: "Jag vill blanda något av det man brukar ha hemma. Fråga inte tillbaka. Föreslå 3 drinkar, helst ur baren, som bara kräver vanlig sprit, citrus, socker och läsk. En rad per drink om vad som behövs." },
+  fri: { label: "Något till fredagsmyset", prompt: "Föreslå 3 drinkar till ett avslappnat fredagsmys hemma, helst ur baren. En mening om varför för varje." },
+  nolo: { label: "Alkoholfritt", prompt: "Föreslå 3 alkoholfria drinkar med mängder i cl och kort hur man gör. Utgå gärna från drinkar i baren." },
+  buy: { label: "Vad ska jag köpa till baren?", prompt: "Titta på barens drinkar. Vilka 5 flaskor eller ingredienser skulle göra att vi kan blanda flest av dem, eller ge baren mer bredd? Kort motivering för varje." },
+};
+function matBarBtnHtml(){
+  if (!can("contributor") || !aiOk()) return "";
+  return '<div class="matb-go"><button data-a="matbopen"><i class="matb-i">' + MAT_SVG + '</i>Fråga Matilda</button></div>';
+}
+function matBarSheetHtml(){
+  return '<div class="matb"><div class="mat-h">' + MAT_SVG + '<span>Fråga Matilda bakom baren</span></div><p class="matb-sub">Om allt i baren, inte bara en drink</p>'
+    + '<div class="mat-btns">' + Object.keys(MATB_PRESETS).map(function(k){ return '<button data-a="matbq" data-k="' + k + '">' + esc(MATB_PRESETS[k].label) + '</button>'; }).join("") + '</div>'
+    + '<div id="matb-out">' + matOutHtml("_bar") + '</div>'
+    + '<form id="matb-form" class="mat-form"><input id="matb-input" type="text" placeholder="Fråga Matilda vad som helst om baren …" autocomplete="off"><button type="submit">Fråga</button></form></div>';
+}
+function matBarRefresh(){ var el = document.getElementById("matb-out"); if (el) el.innerHTML = matOutHtml("_bar"); }
+async function matBarAsk(kind, text){
+  var items = matState._bar || (matState._bar = []);
+  if (items.some(function(x){ return x.busy; })) return;
+  var item = { q: kind ? MATB_PRESETS[kind].label : text, a: "", busy: true, err: "" };
+  items.push(item); matBarRefresh();
+  var list = recipes.filter(isDrink).map(function(r){ var i = barInfo(r); return "- " + r.title + (i.base ? " (" + i.base + ")" : "") + ": " + barIngNames(r); }).join("\n");
+  var ctx = "Du är Matilda, bartendern i familjen Sivanders hemmabar. Du är varm, lite kaxig och kan dina klassiker. Svara på svenska, konkret och utan inledning eller artighetsfraser. Max 150 ord, gärna korta punktlistor. Mått i cl. Föreslå helst drinkar som finns i baren och skriv deras namn exakt som i listan. Säg till när något inte finns i baren. Hitta inte på fakta om specifika produkter. Håll dig till drinkar, dryck, sprit, glas, teknik, servering och tilltugg.\n\nDRINKARNA I BAREN:\n" + (list || "(inga än)");
+  var convo = [];
+  items.slice(0, -1).filter(function(x){ return x.a && !x.err; }).slice(-3).forEach(function(h, i){ convo.push({ role: "user", content: (i === 0 ? ctx + "\n\nFRÅGA: " : "") + h.q }); convo.push({ role: "assistant", content: h.a }); });
+  convo.push({ role: "user", content: (convo.length ? "" : ctx + "\n\nFRÅGA: ") + (kind ? MATB_PRESETS[kind].prompt : text) });
+  try { item.a = await ai(convo, { fast: true }); } catch (e) { item.err = aiErr(e); }
+  item.busy = false; matBarRefresh();
+}
+document.addEventListener("click", function(e){
+  var el = e.target.closest && e.target.closest('[data-a="matbopen"],[data-a="matbq"]'); if (!el) return;
+  e.stopPropagation();
+  if (el.dataset.a === "matbopen") { openSheet(matBarSheetHtml()); return; }
+  matBarAsk(el.dataset.k);
+}, true);
+document.addEventListener("submit", function(e){
+  if (e.target.id !== "matb-form") return;
+  e.preventDefault();
+  var inp = document.getElementById("matb-input"); var q = inp.value.trim(); if (!q) return;
+  inp.value = ""; inp.blur(); matBarAsk(null, q);
+});

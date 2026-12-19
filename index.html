@@ -2117,6 +2117,22 @@ body.noir #app .qx{border-color:#c9a55c;color:#e2c48a}
 .bar .bhot-b{display:flex;gap:8px;flex-wrap:wrap}
 .bar .bhot-b .bbtn{cursor:pointer;background:none;font:400 13px var(--sans)}
 .bar .bhot .bbtn.alt{background:none;border-color:rgba(201,165,92,.5);color:#c9b48a}
+/* Fråga Matilda i barens sidhuvud (C, dec 2026): knapp under glasen, öppnar mörk ruta */
+.bar .matb-go{position:relative;z-index:3;display:flex;justify-content:center;margin-top:10px}
+.bar .matb-go button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 8px;border-radius:99px;border:1px solid var(--bar-g1);background:rgba(6,14,11,.75);color:var(--bar-g2);font:italic 500 17px var(--serif);letter-spacing:.02em;cursor:pointer}
+.bar .matb-go button:hover{background:rgba(16,41,31,.9)}
+.matb-i{display:inline-flex;width:28px;height:28px;color:var(--bar-g1)}
+.matb-i svg{width:100%;height:100%}
+.modal:has(.matb){background:#0b1d17;color:var(--bar-ink);border-top:1px solid var(--bar-g1);border-radius:20px 20px 0 0;padding:22px 20px 26px}
+@media(min-width:700px){.modal:has(.matb){max-width:480px;border:1px solid var(--bar-g1);border-radius:16px}}
+.modal:has(.matb) .sheet-x{background:#16382c;color:var(--bar-g2)}
+.matb .mat-h{font-size:22px}
+.matb-sub{margin:2px 0 4px 36px;font:400 12.5px var(--sans);color:#8fa79b}
+.matb .mat-btns{margin:12px 0 4px}
+.matb #matb-out .mat-ans:first-child,.matb #matb-out .mat-wait:first-child{border-left:2px solid var(--bar-g1);border-top:0;padding:2px 0 2px 12px}
+.matb .mat-form{margin-top:16px}
+.modal .matb .mat-form input{background:#0c1f1a;border:1px solid #3d6b57;color:var(--bar-ink);border-radius:12px}
+.matb .ai-a{hyphens:none;-webkit-hyphens:none}
 </style>
 </head>
 <body>
