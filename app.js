@@ -3391,6 +3391,7 @@ async function saveWebRecipe(){
   let photo = null;
   if (c.image) { try { photo = await storePhoto(await compress(await (await fetch(c.image)).blob(), 1200, 400000)); } catch {} }
   draft = { ...c.r, sourceUrl: w.url, myChanges: "", photo };
+  if (w.drink) draft.tags = [...new Set([...(c.r.tags || []), "dryck"])];   // Hett i världen → hamnar i baren
   view = { name: "edit" }; render(); window.scrollTo(0, 0);
 }
 // Nytt receptförslag från Claude, utöver det som redan finns i boken
@@ -4824,7 +4825,11 @@ function renderBar(){
     add(all.slice().sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""))[0], "Senast i baren");
     add(all.slice().sort((a, b) => (b.timesCooked || 0) - (a.timesCooked || 0) || (b.rating || 0) - (a.rating || 0))[0], "Mest blandad");
   }
-  const slideHtml = slides.map(({ r, lbl, why }) => { const i = barInfo(r); return `<div class="bslide" data-a="open" data-id="${esc(r.id)}"><div class="bs-pic">${r.photo ? `<span class="bs-ph">${BAR_ZIG}<img src="${esc(r.photo)}" alt="" loading="lazy"></span>` : barGlassSvg(i)}</div><div class="bs-t"><span class="bsc">${lbl}</span><h3>${esc(r.title)}</h3>${why ? `<p class="bs-why">”${esc(why)}” <span>– Matilda</span></p>` : `<p>${esc(barIngNames(r))}</p>`}<span class="bbtn">Blanda ›</span></div></div>`; }).join("");
+  const slideArr = slides.map(({ r, lbl, why }) => { const i = barInfo(r); return `<div class="bslide" data-a="open" data-id="${esc(r.id)}"><div class="bs-pic">${r.photo ? `<span class="bs-ph">${BAR_ZIG}<img src="${esc(r.photo)}" alt="" loading="lazy"></span>` : barGlassSvg(i)}</div><div class="bs-t"><span class="bsc">${lbl}</span><h3>${esc(r.title)}</h3>${why ? `<p class="bs-why">”${esc(why)}” <span>– Matilda</span></p>` : `<p>${esc(barIngNames(r))}</p>`}<span class="bbtn">Blanda ›</span></div></div>`; });
+  // Hett i världen just nu (B, dec 2026): Matildas veckoval utanför baren, som andra kort
+  const hotH = barHotHtml(all);
+  if (hotH) slideArr.splice(Math.min(1, slideArr.length), 0, hotH);
+  const slideHtml = slideArr.join("");
   // B (dec 2026): alltid stora bilder som i matlistan; radlistan bara om man väljer Lista
   const rows = barListRows();
   const card = (r, n) => { const i = barInfo(r); return rows
@@ -4838,7 +4843,7 @@ function renderBar(){
     <div class="bin">
     ${bases.length > 1 && all.length > BAR_BASE_FROM ? `<div class="bchips">${["", ...bases].map(b => `<button class="bchip ${barState.base === b ? "on" : ""}" data-a="barbase" data-b="${esc(b)}">${b || "Alla"}</button>`).join("")}</div>` : ""}
     ${people.length > 1 ? `<div class="bchips bpeople"><span class="bp-l">Lagt till av</span>${["", ...people].map(p => `<button class="bchip ${barState.by === p ? "on" : ""}" data-a="barby" data-e="${esc(p)}">${p ? esc(nameOf(p)) : "Alla"}</button>`).join("")}</div>` : ""}
-    ${slides.length && !barState.base && !barState.by ? `<div class="bcar" id="bcar">${slideHtml}</div>${slides.length > 1 ? `<div class="bdots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}` : ""}
+    ${slideArr.length && !barState.base && !barState.by ? `<div class="bcar" id="bcar">${slideHtml}</div>${slideArr.length > 1 ? `<div class="bdots">${slideArr.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div>` : ""}` : ""}
     ${all.length ? `<div class="bsec"><span>${esc([barState.base || (barState.by ? "Drinkar" : "Alla drinkar"), barState.by ? "från " + nameOf(barState.by) : ""].filter(Boolean).join(" "))}</span></div>
       <div class="blay"><button class="${rows ? "" : "on"}" data-a="barlayout" data-l="grid">Bilder</button><button class="${rows ? "on" : ""}" data-a="barlayout" data-l="rows">Lista</button></div>
       ${!list.length ? `<div class="bempty"><p>Inga drinkar matchar.</p></div>` : ""}
@@ -5674,4 +5679,36 @@ document.addEventListener("click", function(e){
   e.stopPropagation();
   try { localStorage.setItem("barLayout", el.dataset.l === "rows" ? "rows" : "grid"); } catch (x) {}
   render();
+}, true);
+
+// ---------- Hett i världen just nu (B, dec 2026) ----------
+// Matilda väljer varje måndag (api/week-drink.js) också en drink som trendar ute i världen men inte finns i baren.
+// Sparas som WEEK_DRINK.hot = { title, why, ingredients, url, site }. Visa receptet / Lägg till i baren öppnar sidan som ett webbrecept.
+function barHotNorm(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
+function barHotItem(all){
+  var h = WEEK_DRINK && WEEK_DRINK.hot;
+  if (!h || !h.title) return null;
+  var n = barHotNorm(h.title);
+  if (!n || all.some(function(r){ return barHotNorm(r.title) === n; })) return null;   // finns redan i baren
+  return h;
+}
+function barHotHtml(all){
+  var h = barHotItem(all); if (!h) return "";
+  var fake = { title: h.title, ingredients: Array.isArray(h.ingredients) ? h.ingredients.map(String) : [], steps: [], tags: ["dryck"] };
+  var i; try { i = barInfo(fake); } catch (e) { return ""; }
+  var url = /^https?:\/\//.test(h.url || "") ? h.url : "";
+  return '<div class="bslide bhot"><div class="bs-pic">' + barGlassSvg(i) + '</div><div class="bs-t"><span class="bsc">Hett i världen just nu</span><h3>' + esc(h.title) + '</h3><span class="bhot-tag">Finns inte i baren</span>'
+    + (h.why ? '<p class="bs-why">”' + esc(h.why) + '” <span>– Matilda</span></p>' : (fake.ingredients.length ? '<p>' + esc(fake.ingredients.slice(0, 3).join(", ")) + '</p>' : ""))
+    + (url ? '<span class="bhot-b"><button class="bbtn" data-a="hotview">Visa receptet ›</button>' + (can("contributor") ? '<button class="bbtn alt" data-a="hotadd">+ Lägg till i baren</button>' : "") + '</span>' : "")
+    + '</div></div>';
+}
+document.addEventListener("click", function(e){
+  var el = e.target.closest && e.target.closest('[data-a="hotview"],[data-a="hotadd"]'); if (!el) return;
+  e.stopPropagation();
+  var h = WEEK_DRINK && WEEK_DRINK.hot; if (!h || !/^https?:\/\//.test(h.url || "")) return;
+  var w = { url: h.url, titel: h.title, sajt: h.site || "", drink: true };
+  webCur = w; detailState.tab = "ing"; view = { name: "web", id: "hot" }; render(); window.scrollTo(0, 0);
+  var add = el.dataset.a === "hotadd";
+  logEvent(add ? "hot_add" : "hot_view", null, { drink: h.title });
+  loadWebRecipe(w).then(function(){ var c = webCache[w.url]; if (add && c && c.r && webCur === w && view.name === "web") saveWebRecipe(); });
 }, true);
