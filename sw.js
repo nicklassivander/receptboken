@@ -1,9 +1,9 @@
 // Sivander's Recept – service worker: offline, snabb start och "Dela till" (Android)
-const VERSION = "v6";
+const VERSION = "v7";
 const SHELL = "shell-" + VERSION, RUNTIME = "runtime-" + VERSION, INBOX = "share-inbox";
 const SHELL_FILES = ["/", "/index.html", "/app.js", "/config.js", "/logo.svg", "/icon.svg", "/header.jpg", "/header-sm.jpg",
   "/manifest.webmanifest", "/icon-192.png", "/apple-touch-icon.png",
-  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"];
+  "/vendor/supabase-js-2.120.1.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(SHELL_FILES.map(u => c.add(new Request(u, { cache: "reload" })).catch(() => {})))).then(() => self.skipWaiting()));
@@ -82,7 +82,9 @@ self.addEventListener("push", e => {
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
+  let url = new URL((e.notification.data && e.notification.data.url) || "/", self.location.origin).href;
+  // bara adresser i appen (en avisering ska aldrig kunna öppna en annan sajt)
+  if (new URL(url).origin !== self.location.origin) url = self.location.origin + "/";
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of all) { if (c.url.startsWith(self.location.origin)) { await c.focus(); return; } }
