@@ -114,12 +114,12 @@ async function loadAll(){
   loaded = true;
   if (error) {
     const c = readCache();
-    if (c && c.recipes.length) { recipes = c.recipes; loadNote = "Du är offline – visar senast sparade recept."; }
+    if (c && c.recipes.length) { recipes = c.recipes.map(recClean); loadNote = "Du är offline – visar senast sparade recept."; }
     else loadNote = navigator.onLine === false ? "Du är offline och inga recept är sparade på enheten än." : "Kunde inte hämta recepten. Kontrollera att du har behörighet.";
     render(); return;
   }
   loadNote = "";
-  recipes = splitSettings((rows || []).map(r => ({ ...r.data, id: r.id })));
+  recipes = splitSettings((rows || []).map(r => recClean({ ...r.data, id: r.id })));
   writeCache();
   if (view.name !== "edit") render();
   if (pendingRemoteCook) { const d = pendingRemoteCook; pendingRemoteCook = null; applyRemoteCook(d.cook ? d : null); }
@@ -140,7 +140,7 @@ function subscribe(){
         return;
       }
       else {
-        const r = { ...p.new.data, id: p.new.id };
+        const r = recClean({ ...p.new.data, id: p.new.id });
         const i = recipes.findIndex(x => x.id === r.id);
         if (i >= 0) recipes[i] = r; else recipes.push(r);
       }
@@ -391,9 +391,9 @@ function renderList(){
           <h3>${esc(r.title || "Namnlöst recept")}</h3>
           <div class="meta">${sourceBadge(r)}${r.variantOf ? `<span class="badge mod">${esc(variantBadge(r))}</span>` : isModified(r) ? `<span class="badge mod">Min version</span>` : ""}</div>
           <div class="meta" style="margin-top:6px">
-            ${r.rating ? `<span>${"★".repeat(r.rating)}</span>` : ""}
+            ${r.rating ? `<span>${"★".repeat(recStars(r.rating))}</span>` : ""}
             ${r.time ? `<span>${esc(r.time)}</span>` : ""}
-            ${r.timesCooked ? `<span>Lagad ${r.timesCooked}×</span>` : ""}
+            ${r.timesCooked ? `<span>Lagad ${recInt(r.timesCooked)}×</span>` : ""}
           </div>
         </div>
       </div>`).join("")}</div>`;
@@ -485,7 +485,7 @@ function renderDetail(){
           ${(r.tags || []).map(t => `<span class="badge">${esc(t)}</span>`).join("")}</div>
         <h1 class="dtitle">${esc(r.title || "Namnlöst recept")}</h1>
       </div>
-      ${r.photo && r.photoCredit && r.photoCredit.name ? `<a class="photo-credit" href="${esc(r.photoCredit.page || r.photoCredit.url || "https://www.pexels.com")}" target="_blank" rel="noopener">Foto: ${esc(r.photoCredit.name)} / ${esc(r.photoCredit.src || "Pixabay")}</a>` : ""}
+      ${r.photo && r.photoCredit && r.photoCredit.name ? `<a class="photo-credit" href="${esc(safeHref(r.photoCredit.page || r.photoCredit.url) || "https://www.pexels.com")}" target="_blank" rel="noopener">Foto: ${esc(r.photoCredit.name)} / ${esc(r.photoCredit.src || "Pixabay")}</a>` : ""}
     </div>
     ${!r.photo && canEdit(r) ? `<div id="imgsug" class="imgsug" data-id="${esc(r.id)}">${imgSugInner(r)}</div>` : ""}
     <div class="row ratebar" style="justify-content:center;gap:18px">
@@ -501,10 +501,10 @@ function renderDetail(){
     </div>
     <div class="meta" style="margin-top:6px">
       ${r.time ? `<span>${esc(r.time)}</span>` : ""}
-      ${r.timesCooked ? `<span class="cook-link" data-a="cooklist" role="button">Lagad ${r.timesCooked} gånger, senast ${fmtDate(r.lastCooked)}${(() => { const l = cookLogOf(r); const last = l.slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0]; return last && last.date === r.lastCooked ? " av " + esc(nameOf(last.by)) : ""; })()} ›</span>` : `<span>Inte lagad än</span>`}
+      ${r.timesCooked ? `<span class="cook-link" data-a="cooklist" role="button">Lagad ${recInt(r.timesCooked)} gånger, senast ${esc(fmtDate(r.lastCooked))}${(() => { const l = cookLogOf(r); const last = l.slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0]; return last && last.date === r.lastCooked ? " av " + esc(nameOf(last.by)) : ""; })()} ›</span>` : `<span>Inte lagad än</span>`}
       ${cooksOf(r).length ? `<span>Lagad av ${esc(cooksSummary(r))}</span>` : ""}
       <span>Tillagd av ${esc(nameOf(addedByOf(r)))}</span>
-      ${r.sourceUrl ? `<span><a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">Öppna källan</a></span>` : ""}
+      ${safeHref(r.sourceUrl) ? `<span><a href="${esc(safeHref(r.sourceUrl))}" target="_blank" rel="noopener">Öppna källan</a></span>` : ""}
     </div>
     ${variantSwitcher(r)}
     ${cs ? `<div class="cooking-head"><span class="pan" aria-hidden="true">${PAN_SVG}</span><span class="ct"><b>Du lagar det här</b><small>sedan ${new Date(cs.startedAt).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}${detailState.servings ? ` · ${detailState.servings} portioner` : ""}</small></span><span class="cr"><button class="timeradd" data-a="timernew" aria-label="Sätt timer">⏱ Timer</button><button class="linkbtn" data-a="cookdone">Klar!</button><button class="linkbtn muted" data-a="cookstop">Avbryt</button></span>${(() => { const real = steps.map((x, i) => [x, i]).filter(([x]) => !x.startsWith("#")); const d = real.filter(([, i]) => detailState.done["s" + i]).length; return real.length ? `<div class="cookprog" title="${d} av ${real.length} steg klara"><i style="width:${Math.round(d / real.length * 100)}%"></i></div>` : ""; })()}
@@ -1655,7 +1655,7 @@ function listRows(list){
         <div class="rmeta">${sourceBadge(r)}${r.variantOf ? `<span class="badge mod">${esc(variantBadge(r))}</span>` : isModified(r) ? `<span class="badge mod">Min version</span>` : ""}${(r.tags || []).slice(0, 3).map(t => `<span>${esc(t)}</span>`).join("")}</div>
       </div>
       <div class="rside">
-        ${r.rating ? `<span class="rstars">${"★".repeat(r.rating)}</span>` : ""}
+        ${r.rating ? `<span class="rstars">${"★".repeat(recStars(r.rating))}</span>` : ""}
         ${r.time ? `<span>${esc(r.time)}</span>` : ""}
       </div>
     </li>`).join("")}</ul>`;
@@ -3364,10 +3364,10 @@ function renderWebPreview(){
     </div>
     <div class="webban">${globe}<span>Från <b>${esc(site)}</b> – inte sparat i receptboken</span>${c.r ? `<button class="btn accent small" data-a="websave">Spara i receptboken</button>` : ""}</div>
     ${c.busy ? `<p class="meta web-wait"><span class="spinner"></span> Hämtar receptet från ${esc(site)} …</p>` : ""}
-    ${c.err ? `<div class="web-wait"><p class="meta">${esc(c.err)}.</p><p class="row" style="gap:16px;justify-content:center"><button class="linkbtn" data-a="webretry">Försök igen</button><a class="linkbtn" href="${esc(w.url)}" target="_blank" rel="noopener">Öppna sidan i stället</a></p></div>` : ""}
+    ${c.err ? `<div class="web-wait"><p class="meta">${esc(c.err)}.</p><p class="row" style="gap:16px;justify-content:center"><button class="linkbtn" data-a="webretry">Försök igen</button><a class="linkbtn" href="${esc(safeHref(w.url))}" target="_blank" rel="noopener">Öppna sidan i stället</a></p></div>` : ""}
     ${c.r ? `
     <div class="meta" style="margin-top:10px">
-      ${r.time ? `<span>${esc(r.time)}</span>` : ""}${r.servings ? `<span>${r.servings} portioner</span>` : ""}<span><a href="${esc(w.url)}" target="_blank" rel="noopener">Källa: ${esc(site)}</a></span>
+      ${r.time ? `<span>${esc(r.time)}</span>` : ""}${r.servings ? `<span>${recInt(r.servings)} portioner</span>` : ""}<span><a href="${esc(safeHref(w.url))}" target="_blank" rel="noopener">Källa: ${esc(site)}</a></span>
     </div>
     <div class="cook" id="cook" data-tab="${tab}">
       <div class="ctabs" role="tablist">
@@ -3683,7 +3683,7 @@ function openShopFromRecipe(r){
   let target = (() => { try { return localStorage.getItem("shopLast:" + myEmail()); } catch { return null; } })();
   if (!mine.some(l => l.id === target)) target = (mine[0] || {}).id || "";
   openSheet(`<div class="sheet-head"><h2>Inköpslista</h2><button class="iconbtn fp-x" id="closeSheetBtn" aria-label="Stäng">×</button></div>
-    <p class="sub">${esc(r.title || "")}${detailState.servings ? ` · ${detailState.servings} portioner` : r.servings ? ` · ${r.servings} portioner` : ""}</p>
+    <p class="sub">${esc(r.title || "")}${detailState.servings ? ` · ${detailState.servings} portioner` : r.servings ? ` · ${recInt(r.servings)} portioner` : ""}</p>
     <p class="meta" style="justify-content:flex-start;margin:4px 0 8px">Tryck på det du redan har hemma – det kommer inte med på listan.</p>
     <div class="shp-pick">${lines.map((l, i) => `<button class="shp-row ${home.has(l) ? "home" : ""}" data-i="${i}"><span class="bx"></span><span class="tx">${esc(l)}</span><span class="tag">${isStaple(l) ? "alltid hemma" : "hemma"}</span></button>`).join("")}</div>
     <p class="shp-staple-hint">Håll inne på en rad (eller dubbeltryck) för att markera den som <b>alltid hemma</b>.</p>
@@ -4899,7 +4899,7 @@ function renderDrink(r){
         <button class="dk2-ico dk2-fav ${isFav(r) ? "on" : ""}" data-a="togglefav" aria-label="Favorit" ${can("contributor") ? "" : "disabled"}>${isFav(r) ? "♥" : "♡"}</button>
         ${"wakeLock" in navigator ? `<button class="dk2-ico wakeicon" id="wakebtn" data-a="wake" aria-pressed="false" aria-label="Håll skärmen tänd" title="Håll skärmen tänd"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect class="ph" x="10.5" y="5" width="11" height="22" rx="2.4"/><path d="M14.5 23.6h3"/><g class="rays"><path d="M5.5 10.5l-2.4-1.4M5 16H2.3M5.5 21.5l-2.4 1.4M26.5 10.5l2.4-1.4M27 16h2.7M26.5 21.5l2.4 1.4"/></g><path class="zz" d="M24.2 6.2h3.4l-3.4 3.6h3.4"/></svg></button>` : ""}
       </div>
-      <div class="dk2-meta">${r.time ? `<span>${esc(r.time)}</span>` : ""}${mixInfo}<span>Tillagd av ${esc(nameOf(addedByOf(r)))}</span>${r.sourceUrl ? `<span><a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">Öppna källan</a></span>` : ""}</div>
+      <div class="dk2-meta">${r.time ? `<span>${esc(r.time)}</span>` : ""}${mixInfo}<span>Tillagd av ${esc(nameOf(addedByOf(r)))}</span>${safeHref(r.sourceUrl) ? `<span><a href="${esc(safeHref(r.sourceUrl))}" target="_blank" rel="noopener">Öppna källan</a></span>` : ""}</div>
       ${mixing ? "" : `<div class="dk2-btns">${me ? `<button class="dk2-btn" data-a="shop">${basket}<span>Handla</span></button>` : ""}${mixBtn}</div>`}
       ${spec.length ? `<div class="dk-spec" style="grid-template-columns:repeat(${spec.length},1fr)">${spec.map(([v, l]) => `<div><b>${esc(v)}</b><span class="bsc">${l}</span></div>`).join("")}</div>` : ""}
       <div class="dk2-cols">
@@ -5755,3 +5755,24 @@ document.addEventListener("submit", function(e){
   var inp = document.getElementById("matb-input"); var q = inp.value.trim(); if (!q) return;
   inp.value = ""; inp.blur(); matBarAsk(null, q);
 });
+
+// Säkerhet (dec 2026): fält som andra än ägaren kan ändra (patch_recipe) eller som kommer från nätet
+// tvättas när recepten läses in, så att de aldrig blir HTML eller javascript:-länkar.
+function recInt(v){ var n = Math.floor(+v); return isFinite(n) && n > 0 ? Math.min(n, 99999) : 0; }
+function recStars(v){ var n = Math.round(+v); return isFinite(n) ? Math.max(0, Math.min(5, n)) : 0; }
+function safeHref(u){ var s = String(u || "").trim(); return /^https?:\/\//i.test(s) ? s : ""; }
+function recClean(r){
+  if (!r || typeof r !== "object") return r;
+  if (r.timesCooked != null) r.timesCooked = recInt(r.timesCooked);
+  if (r.rating != null) r.rating = recStars(r.rating);
+  if (r.servings != null && typeof r.servings !== "number") r.servings = recInt(r.servings) || null;
+  if (r.lastCooked != null && typeof r.lastCooked !== "string") r.lastCooked = "";
+  if (r.sourceUrl) r.sourceUrl = safeHref(r.sourceUrl);
+  if (r.photoCredit && typeof r.photoCredit === "object") {
+    if (r.photoCredit.page) r.photoCredit.page = safeHref(r.photoCredit.page);
+    if (r.photoCredit.url) r.photoCredit.url = safeHref(r.photoCredit.url);
+  }
+  if (r.favBy != null && !Array.isArray(r.favBy)) r.favBy = [];
+  if (r.cookLog != null && !Array.isArray(r.cookLog)) r.cookLog = [];
+  return r;
+}
