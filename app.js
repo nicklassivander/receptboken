@@ -4774,8 +4774,8 @@ function barCardHtml(){
   // K4 rullband (nov 2026): drinkarna glider långsamt förbi. Uppsättningen fylls på till minst 9 och dubbleras för en sömlös loop.
   const one = pick.map(r => { const i = barInfo(r); return `<span class="bc-g" style="${barBg(i)}">${BAR_ZIG}${barPic(r, i, { bubbles: false })}</span>`; });
   let set = one.slice(); while (set.length < 9) set = set.concat(one);
-  return `<button class="barcard" data-a="baropen" aria-label="Gå in i baren"><span class="bc-rays" aria-hidden="true"></span>
-    <span class="bc-t"><span class="bc-k">Sivander</span><b class="bshim">BAREN</b><span class="bc-n">${ds.length} ${ds.length === 1 ? "drink" : "drinkar"} · Skål!</span></span>
+  return `<button class="barcard" data-a="baropen" aria-label="Gå in i Matilda's bar"><span class="bc-rays" aria-hidden="true"></span>
+    <span class="bc-t"><span class="bc-k">Matilda's</span><b class="bshim">BAR</b><span class="bc-n">${ds.length} ${ds.length === 1 ? "drink" : "drinkar"} · Skål!</span></span>
     <span class="bc-m"><span class="bc-win" aria-hidden="true"><span class="bc-trk" style="--n:${set.length}">${set.join("")}${set.join("")}</span></span></span>
     <span class="bc-go">Välkommen in ›</span></button>`;
 }
@@ -4806,7 +4806,7 @@ function renderBar(){
   $app.innerHTML = `<div class="bar">
     <div class="bhero"><span class="b-rays" aria-hidden="true"></span>${barSkySvg()}<span class="bmist" aria-hidden="true"></span>
       <div class="btop"><a href="#" class="bback" data-a="home">‹ Recept</a></div>
-      <div class="bkick">Sivander</div><h1 class="bbig bshim">BAREN</h1>
+      <div class="bkick">Matilda's</div><h1 class="bbig bshim">BAR</h1>
       <div class="brule"><span class="bsc">${all.length} ${all.length === 1 ? "drink" : "drinkar"} · Skål!</span></div>${BAR_FAN}</div>
     <div class="bin">
     ${bases.length > 1 && all.length > BAR_BASE_FROM ? `<div class="bchips">${["", ...bases].map(b => `<button class="bchip ${barState.base === b ? "on" : ""}" data-a="barbase" data-b="${esc(b)}">${b || "Alla"}</button>`).join("")}</div>` : ""}
