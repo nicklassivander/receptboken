@@ -4868,26 +4868,49 @@ function renderDrink(r){
     const [amt, name] = barIngSplit(scaleLine(l, f));
     return `<li><b>${esc(amt)}</b><span>${esc(name)}</span></li>`;
   }).join("");
-  const mixing = barMixing(r), mdone = mixing ? (cookSession.done || {}) : {};
+  const mixing = barMixing(r), mdone = mixing ? (cookSession.done || {}) : (detailState.done || {});
   const nextI = mixing ? (r.steps || []).findIndex((s, k) => !s.startsWith("#") && !mdone["s" + k]) : -1;
-  const steps = (r.steps || []).map((s, k) => s.startsWith("#") ? `<li class="bh">${esc(s.replace(/^#\s*/, ""))}</li>` : `<li data-n="${++n}"${mixing ? ` data-a="barstep" data-i="${k}" role="button" class="${mdone["s" + k] ? "dk-done" : k === nextI ? "dk-next" : ""}"` : ""}>${esc(s)}</li>`).join("");
-  $app.innerHTML = `<div class="dk">
+  // B Portalen (dec 2026): matsidans upplägg i barens stil – stjärnor, Handla · Börja blanda, kryssrutor, knapprutor
+  const steps = (r.steps || []).map((s, k) => s.startsWith("#") ? `<li class="bh">${esc(s.replace(/^#\s*/, ""))}</li>` : `<li data-n="${++n}" ${mixing ? `data-a="barstep" data-i="${k}"` : `data-a="tick" data-k="s${k}"`} role="button" class="${mdone["s" + k] ? "dk-done" : k === nextI ? "dk-next" : ""}"><span class="dk-st">${esc(s)}</span><span class="dk-box" aria-hidden="true"></span></li>`).join("");
+  const mlog = cookLogOf(r).slice().sort((a, b) => String(a.at || a.date || "").localeCompare(String(b.at || b.date || "")));
+  const nMix = Math.max(r.timesCooked || 0, mlog.length), lastMix = mlog[mlog.length - 1], lastWhen = lastMix ? barMixedWhen(lastMix) : "";
+  const mixInfo = nMix ? `<span class="cook-link" data-a="cooklist" role="button">Blandad ${nMix} ${nMix === 1 ? "gång" : "gånger"}${lastWhen ? ", senast " + lastWhen : ""}${lastMix && lastMix.by ? " av " + esc((lastMix.by || "").toLowerCase() === me ? "dig" : nameOf(lastMix.by)) : ""} ›</span>` : `<span>Inte blandad än</span>`;
+  const basket = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9.5h17l-1.6 9a2 2 0 0 1-2 1.6H7.1a2 2 0 0 1-2-1.6z"/><path d="M8 9.5 11 4M16 9.5 13 4"/><path d="M9 13v4M12 13v4M15 13v4"/></svg>`;
+  const mixBtn = !can("contributor") || mixing ? "" : barMixedNow[r.id] ? `<button class="dk2-btn on" data-a="barmixed">${BAR_FAN}<span>Skål! Blandad i kväll</span></button>` : `<button class="dk2-btn" data-a="barmixstart">${BAR_SHAKER}<span>Börja blanda</span></button>`;
+  $app.innerHTML = `<div class="dk dk2">
     <div class="dkh" style="--dk-c:${barShade(i.color, -.38)}"><span class="dk-drape" aria-hidden="true"></span>
       <button class="fback" data-a="home" aria-label="Tillbaka"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
-      <button class="dk-fav ${isFav(r) ? "on" : ""}" data-a="togglefav" aria-label="Favorit">${isFav(r) ? "♥" : "♡"}</button>
-      ${"wakeLock" in navigator ? `<button class="dk-wake wakeicon" id="wakebtn" data-a="wake" aria-pressed="false" aria-label="Håll skärmen tänd" title="Håll skärmen tänd"><svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect class="ph" x="10.5" y="5" width="11" height="22" rx="2.4"/><path d="M14.5 23.6h3"/><g class="rays"><path d="M5.5 10.5l-2.4-1.4M5 16H2.3M5.5 21.5l-2.4 1.4M26.5 10.5l2.4-1.4M27 16h2.7M26.5 21.5l2.4 1.4"/></g><path class="zz" d="M24.2 6.2h3.4l-3.4 3.6h3.4"/></svg></button>` : ""}
-      <div class="dk-fr" ${can("contributor") ? `data-a="pickdish" role="button" aria-label="Byt bild"` : ""}>${BAR_ZIG}<div class="dk-in ${r.photo ? "ph" : ""}">${barPic(r, i)}</div>${canEdit(r) ? `<span class="dk-cam" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>` : ""}</div>
+      ${canEdit(r) ? `<button class="dk2-pic" data-a="pickdish"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>${r.photo ? "Byt bild" : "Lägg till bild"}</span></button>` : ""}
+      <div class="dk-fr" ${can("contributor") ? `data-a="pickdish" role="button" aria-label="Byt bild"` : ""}>${BAR_ZIG}<div class="dk-in ${r.photo ? "ph" : ""}">${barPic(r, i)}</div></div>
+      <div class="dk2-fog" aria-hidden="true"></div>
+      <div class="dk-t"><div class="dk-k">${esc(kick)}</div><h1 class="bshim" style="--n:${longest}">${esc(String(r.title || "").toUpperCase())}</h1></div>
     </div>
     <div class="dkb">
-      <div class="dk-t"><div class="dk-k">${esc(kick)}</div><h1 class="bshim" style="--n:${longest}">${esc(String(r.title || "").toUpperCase())}</h1></div>
+      <div class="dk2-tools">
+        <button class="dk2-back" data-a="home"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Baren</span></button>
+        <div class="stars dk2-stars" ${can("contributor") ? "" : 'style="pointer-events:none"'}>${[1,2,3,4,5].map(k => `<button class="${(r.rating || 0) >= k ? "on" : ""}" data-a="rate" data-n="${k}" aria-label="${k} stjärnor">★</button>`).join("")}</div>
+        <button class="dk2-ico dk2-fav ${isFav(r) ? "on" : ""}" data-a="togglefav" aria-label="Favorit" ${can("contributor") ? "" : "disabled"}>${isFav(r) ? "♥" : "♡"}</button>
+        ${"wakeLock" in navigator ? `<button class="dk2-ico wakeicon" id="wakebtn" data-a="wake" aria-pressed="false" aria-label="Håll skärmen tänd" title="Håll skärmen tänd"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect class="ph" x="10.5" y="5" width="11" height="22" rx="2.4"/><path d="M14.5 23.6h3"/><g class="rays"><path d="M5.5 10.5l-2.4-1.4M5 16H2.3M5.5 21.5l-2.4 1.4M26.5 10.5l2.4-1.4M27 16h2.7M26.5 21.5l2.4 1.4"/></g><path class="zz" d="M24.2 6.2h3.4l-3.4 3.6h3.4"/></svg></button>` : ""}
+      </div>
+      <div class="dk2-meta">${r.time ? `<span>${esc(r.time)}</span>` : ""}${mixInfo}<span>Tillagd av ${esc(nameOf(addedByOf(r)))}</span>${r.sourceUrl ? `<span><a href="${esc(r.sourceUrl)}" target="_blank" rel="noopener">Öppna källan</a></span>` : ""}</div>
+      ${mixing ? "" : `<div class="dk2-btns">${me ? `<button class="dk2-btn" data-a="shop">${basket}<span>Handla</span></button>` : ""}${mixBtn}</div>`}
       ${spec.length ? `<div class="dk-spec" style="grid-template-columns:repeat(${spec.length},1fr)">${spec.map(([v, l]) => `<div><b>${esc(v)}</b><span class="bsc">${l}</span></div>`).join("")}</div>` : ""}
-      <div class="dk-hd"><span>Ingredienser</span><div class="dk-step" role="group" aria-label="Antal glas"><button data-a="barserv" data-n="${Math.max(1, serv - 1)}" aria-label="Färre glas" ${serv <= 1 ? "disabled" : ""}>−</button><span>${serv} glas</span><button data-a="barserv" data-n="${Math.min(50, serv + 1)}" aria-label="Fler glas">+</button></div></div>
-      <ul class="dk-ing">${ings || `<li><span>Inga ingredienser än.</span></li>`}</ul>
-      ${barMixedHtml(r)}
-      ${steps ? `<div class="dk-hd"><span>Så gör du</span></div><ol class="dk-steps${mixing ? " mixing" : ""}">${steps}</ol>` : ""}
+      <div class="dk2-cols">
+        <div class="dk2-col"><div class="dk-hd"><span>Ingredienser</span><div class="dk-step" role="group" aria-label="Antal glas"><button data-a="barserv" data-n="${Math.max(1, serv - 1)}" aria-label="Färre glas" ${serv <= 1 ? "disabled" : ""}>−</button><span>${serv} glas</span><button data-a="barserv" data-n="${Math.min(50, serv + 1)}" aria-label="Fler glas">+</button></div></div>
+        <ul class="dk-ing">${ings || `<li><span>Inga ingredienser än.</span></li>`}</ul></div>
+        <div class="dk2-col">${steps ? `<div class="dk-hd"><span>Så gör du</span></div><ol class="dk-steps${mixing ? " mixing" : ""}">${steps}</ol>` : ""}${mixing ? barMixedHtml(r) : ""}</div>
+      </div>
       ${notesPanelHtml(r, NOTE_BAR_OPTS)}
+      ${historyHtml(r)}
       ${matHtml(r)}
-      <div class="dk-more">${canEdit(r) ? `<button class="linkbtn" data-a="edit">Redigera</button>` : ""}<button class="linkbtn" data-a="barfull">Alla funktioner<small>tips, matlagning, inköpslista</small></button></div>
+      <div class="actions tiles dk2-tiles">
+        ${can("contributor") ? actTile("histadd", "note", "Ny tillagning") : ""}
+        ${canEdit(r) ? `${actTile("pickdish", "photo", r.photo ? "Byt bild" : "Lägg till bild")}${actTile("edit", "pencil", "Redigera")}` : ""}
+        ${can("contributor") ? actTile("variant", "variant", addedByOf(r) === me ? "Gör en variant" : "Gör min egen variant") : ""}
+        ${me ? actTile("shop", "basket", "Inköpslista") : ""}
+        ${actTile("copy", "copy", "Kopiera")}
+      </div>
+      ${canEdit(r) ? `<div class="actions-del"><button class="linkbtn del-link" data-a="del">Radera drinken</button></div>` : ""}
     </div></div>`;
 }
 // Filtrera på vem som lagt till receptet (överst i Filtrera-panelen)

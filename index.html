@@ -2030,6 +2030,76 @@ body.noir #app .qx{border-color:#c9a55c;color:#e2c48a}
 .kn-hb small{display:block;color:rgba(243,237,226,.62);font-size:11px}
 .kn-hb .kn-pr{display:block;height:2px;background:rgba(255,255,255,.15);margin-top:4px;border-radius:1px;overflow:hidden}
 .kn-hb .kn-pr i{display:block;height:100%;background:#c9a55c}
+/* Drinksidan B Portalen (dec 2026): matsidans upplägg i barens stil – stor trappram mellan draperierna, namnet nere på bilden, stjärnor/Handla/Börja blanda, kryssrutor, knapprutor */
+.dk.dk2{display:block;min-height:100vh;color:#efe6d4}
+.dk.dk2 .dkh{height:540px;position:relative;top:auto}
+.dk.dk2 .dk-fr{width:min(330px,86vw);height:430px;left:50%;margin-left:0;transform:translateX(-50%);top:calc(60px + env(safe-area-inset-top));bottom:auto;margin-top:0;background:radial-gradient(80% 70% at 50% 60%,color-mix(in srgb,var(--dk-c) 70%,transparent),#0b1c16 80%)}
+.dk.dk2 .dk-fr .bzig{stroke-width:1.4}
+.dk.dk2 .dk-in{inset:60px 60px 80px;animation:none}
+.dk.dk2 .dk-in.ph{inset:0}
+.dk.dk2 .dk-in .bglass{animation:none}
+.dk2-fog{position:absolute;left:0;right:0;bottom:0;height:30%;z-index:3;pointer-events:none;background:linear-gradient(to bottom,transparent,rgba(6,14,11,.75) 55%,#060e0b)}
+.dk.dk2 .dkh .dk-t{position:absolute;left:0;right:0;bottom:8px;z-index:4;padding:0 18px;text-align:center;pointer-events:none}
+.dk.dk2 .dk-k{font-size:17px}
+.dk.dk2 .dk-t h1{font-size:min(52px,calc((100vw - 40px)/(var(--n) * .76)))}
+.dk2-pic{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;z-index:5;display:flex;align-items:center;gap:7px;padding:8px 14px;border-radius:99px;background:rgba(6,14,11,.6);border:1px solid rgba(201,165,92,.55);color:#e2c48a;font:500 13px var(--sans);cursor:pointer;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.dk.dk2 .dkb{max-width:840px;margin:0 auto;padding:0 18px 40px;background:none}
+.dk2-tools{position:relative;display:flex;align-items:center;justify-content:center;gap:16px;padding:14px 0 2px;color:#c9a55c}
+.dk2-back{display:none;position:absolute;left:0;top:50%;transform:translateY(-50%);align-items:center;gap:6px;background:none;border:0;padding:6px 0;color:#8fa79b;font:500 12px var(--sans);letter-spacing:.2em;text-transform:uppercase;cursor:pointer}
+.dk2-stars button{font-size:20px;color:#2f5a48}
+.dk2-stars button.on{color:#c9a55c}
+.dk2-ico{background:none;border:0;padding:4px;color:#c9a55c;font-size:21px;line-height:1;display:flex;align-items:center;cursor:pointer}
+.dk2-fav.on{color:#e8a0a0}
+.dk2-ico.wakeicon.on{color:#f0dcae}
+.dk2-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;padding:6px 0 12px;font:400 13px var(--sans);color:#8fa79b;text-align:center}
+.dk2-meta .cook-link{cursor:pointer;text-decoration:underline dotted rgba(201,165,92,.6);text-underline-offset:4px}
+.dk2-meta a{color:#c9b48a}
+.dk2-btns{display:flex;align-items:center;justify-content:center;gap:10px;margin:2px 0 14px}
+.dk2-btns::before,.dk2-btns::after{content:"";flex:1;height:1px;background:rgba(201,165,92,.35)}
+.dk2-btn{display:flex;align-items:center;gap:9px;padding:9px 18px;border:1px solid #c9a55c;border-radius:99px;background:rgba(6,14,11,.4);color:#e2c48a;font:500 13px var(--sans);letter-spacing:.18em;text-transform:uppercase;white-space:nowrap;cursor:pointer}
+.dk2-btn:hover{background:rgba(201,165,92,.12)}
+.dk2-btn svg{width:18px;height:18px;flex:none;color:#e2c48a}
+.dk2-btn svg[viewBox="0 0 24 32"]{width:13px;height:19px}
+.dk2-btn svg.bfan{width:30px;height:18px}
+.dk2-btn.on{background:linear-gradient(180deg,#d9b56c,#a8823f);color:#14100b;border-color:#e2c48a;letter-spacing:.08em}
+.dk2-btn.on svg,.dk2-btn.on svg *{color:#14100b;stroke:#14100b}
+@media(max-width:400px){.dk2-btns{gap:8px}.dk2-btns::before,.dk2-btns::after{flex:0 0 8px}.dk2-btn{padding:9px 14px;letter-spacing:.12em}}
+.dk.dk2 .dk-spec{margin-top:6px}
+.dk.dk2 .dk-hd>span{font-size:25px}
+.dk.dk2 .dk-steps li{display:grid;grid-template-columns:38px 1fr 26px;gap:10px;align-items:start;padding:13px 0;border-bottom:1px solid #1a3a30;font:300 16px/1.5 var(--sans);color:#efe6d4;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dk.dk2 .dk-steps li::before{width:auto;height:auto;border:0;border-radius:0;display:block;text-align:center;padding-top:2px;font:400 30px/1 var(--deco);color:#c9a55c;background:none}
+.dk.dk2 .dk-steps li.bh{display:block;cursor:default;font:italic 500 19px var(--serif);color:#c9b48a;padding:14px 0 4px}
+.dk.dk2 .dk-steps li.bh::before{content:none}
+.dk2 .dk-box{width:22px;height:22px;border:1px solid #2f5a48;border-radius:5px;margin-top:3px;display:grid;place-items:center;font-size:14px;color:#14100b}
+.dk.dk2 .dk-steps li.dk-done{opacity:.5}
+.dk.dk2 .dk-steps li.dk-done::before{content:attr(data-n);background:none;color:#c9a55c}
+.dk.dk2 .dk-steps li.dk-done .dk-box{background:#c9a55c;border-color:#c9a55c}
+.dk.dk2 .dk-steps li.dk-done .dk-box::after{content:"✓"}
+.dk.dk2 .dk-steps li.dk-next{outline:0;border-radius:10px;padding:13px 8px;background:radial-gradient(120% 140% at 0 50%,rgba(226,196,138,.16),transparent 70%);box-shadow:inset 0 0 0 1px #c9a55c}
+.dk.dk2 .dk-steps li.dk-next::before{background:none;color:#e2c48a}
+.dk.dk2 .dk-mixed{margin:18px 0 6px}
+.dk.dk2 .panel{border-top-color:#1f4035;color:#efe6d4}
+.dk.dk2 .hitem{border-bottom-color:#1a3a30}
+.dk.dk2 .hdate,.dk.dk2 .hby{color:#8fa79b}
+.dk2-tiles{margin-top:22px;padding-top:20px;border-top:1px solid #1f4035}
+.dk2-tiles .atile{background:radial-gradient(90% 90% at 50% 40%,#11241e,#08130f);border-color:#1f4035;color:#d8cfbd}
+.dk2-tiles .atile svg{color:#c9a55c}
+.dk2-tiles .atile:hover{border-color:#c9a55c;background:radial-gradient(90% 90% at 50% 40%,#16302a,#0a1813)}
+.dk.dk2 .del-link{color:#b36a6a!important}
+@media(min-width:900px){
+  .dk.dk2{display:block}
+  .dk.dk2 .dkh{height:700px;position:relative;top:auto}
+  .dk.dk2 .dk-fr{width:420px;height:560px;top:50px;margin:0}
+  .dk.dk2 .dk-in{inset:90px 75px 110px}
+  .dk.dk2 .dk-in.ph{inset:0}
+  .dk.dk2 .dk-t h1{font-size:min(84px,calc(70vw/(var(--n) * .76)))}
+  .dk.dk2 .dkb{padding:0 0 40px}
+  .dk2-back{display:flex}
+  .dk.dk2 .dk-spec{max-width:620px;margin:6px auto 10px}
+  .dk2-cols{display:grid;grid-template-columns:1fr 1.35fr;gap:40px;border-top:1px solid #1f4035;margin-top:6px;padding-top:4px}
+  .dk.dk2 .dk-hd>span{font:500 12px var(--sans);letter-spacing:.32em;text-transform:uppercase;color:#c9a55c}
+  .dk2-tiles.actions.tiles{grid-template-columns:repeat(6,1fr)}
+}
 </style>
 </head>
 <body>
