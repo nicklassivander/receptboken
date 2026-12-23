@@ -90,6 +90,7 @@ function scaleLine(line, f){
   };
   let out = m[1] + fmtNum(parse(m[2]) * f);
   if (m[4]) out += "–" + fmtNum(parse(m[4]) * f);
+  else out += /\s*$/.exec(m[2])[0];   // mellanrummet före enheten ("30 cl", inte "30cl")
   return out + line.slice(m[0].length);
 }
 
@@ -603,6 +604,7 @@ function renderEdit(){
       <label>Ingredienser</label>
       <textarea name="ingredients" rows="8" placeholder="2 dl grädde&#10;250 g champinjoner&#10;# Till servering&#10;Parmesan">${esc((d.ingredients || []).join("\n"))}</textarea>
       <div class="hint">En per rad, mängden först. Rader som börjar med # blir rubriker.</div>
+      <div id="lagEdit">${lagEditHtml(d.ingredients, d.tags)}</div>
 
       <label>Gör så här</label>
       <textarea name="steps" rows="8" placeholder="# Dagen innan&#10;Marinera köttet över natten.&#10;# Vid servering&#10;Grilla och skiva.">${esc((d.steps || []).join("\n"))}</textarea>
@@ -821,7 +823,7 @@ Avgör vad användaren vill:
 Bedöm alltid en ändring: om den kan misslyckas, bli osäker (t.ex. för låg temperatur eller kort tid för kött/fågel, rå fisk) eller krockar med något i receptet → "kontroll" med nivå "varning". Om den fungerar men kan göras bättre → nivå "tips". Annars null. Var sparsam, inget tjat.
 Svara ENDAST med JSON:
 {"typ": "fråga"|"ändring"|"båda", "svar": "svaret på frågan, eller en mening om vad du ändrade", "ändring": null eller {"title": string, "servings": number|null, "time": string, "ingredients": [string], "steps": [string], "summary": "kort mening om vad som ändrats"}, "kontroll": null eller {"nivå": "varning"|"tips", "text": "max 2 meningar"}}
-Regler för ändring: ingredienser en per rad, mängd först; steg utan numrering; rubriker börjar med "# "; tider i stegen med siffror och enhet (t.ex. "15 min").
+Regler för ändring: ingredienser en per rad, mängd först; steg utan numrering; rubriker börjar med "# "; står det "(räcker till N glas)" i en rubrik ska det stå kvar; tider i stegen med siffror och enhet (t.ex. "15 min").
 
 ${recipeCtx}${sonnet ? "\n\n(Användaren bad dig fundera lite till: ge ett grundligare och mer genomtänkt svar än en snabb första tanke.)" : ""}`;
   try {
@@ -1670,7 +1672,7 @@ async function aiEditRecipe(r, instruction){
 Justera mängder, steg och tid när ändringen kräver det (t.ex. om en ingrediens byts ut eller tas bort ska stegen följa med).
 Svara ENDAST med JSON:
 {"title": string, "servings": number eller null, "time": string, "ingredients": [string], "steps": [string], "summary": string}
-- ingredients: en per rad, mängd först. Rubriker som börjar med "# " får finnas.
+- ingredients: en per rad, mängd först. Rubriker som börjar med "# " får finnas. Står det "(räcker till N glas)" i en rubrik ska det stå kvar.
 - steps: ett steg per element, utan numrering. Rubriker som börjar med "# " får finnas (t.ex. "# Dagen innan", "# Vid servering") – behåll befintliga och lägg till om användaren ber om det. Behåll alla tidsangivelser i stegen och skriv dem med siffror och enhet, t.ex. "15 min", "1 h".
 - summary: en kort mening på svenska om vad du ändrade, t.ex. "Bytte grädde mot crème fraiche och tog bort koriander."
 
@@ -3676,14 +3678,15 @@ function openShopFromRecipe(r){
     if (!shopLoaded) loadShop();
     return;
   }
-  const f = (detailState.servings && r.servings) ? detailState.servings / r.servings : 1;
-  const lines = (r.ingredients || []).filter(l => !String(l).startsWith("#")).map(l => scaleLine(l, f));
-  const home = new Set(lines.filter(isStaple));
+  const drink = isDrink(r), glas = drink ? detailState.servings ?? 1 : 0;   // drinksidan börjar på 1 glas, listan räknar likadant
+  const f = drink ? glas / (r.servings || 1) : (detailState.servings && r.servings) ? detailState.servings / r.servings : 1;
+  const lines = drink ? lagShopLines(r, glas, f) : (r.ingredients || []).filter(l => !String(l).startsWith("#")).map(l => scaleLine(l, f));
+  const home = new Set(lines.filter(l => isStaple(l) || (drink && lagIsOwn(r, l))));
   const mine = shopLists;
   let target = (() => { try { return localStorage.getItem("shopLast:" + myEmail()); } catch { return null; } })();
   if (!mine.some(l => l.id === target)) target = (mine[0] || {}).id || "";
   openSheet(`<div class="sheet-head"><h2>Inköpslista</h2><button class="iconbtn fp-x" id="closeSheetBtn" aria-label="Stäng">×</button></div>
-    <p class="sub">${esc(r.title || "")}${detailState.servings ? ` · ${detailState.servings} portioner` : r.servings ? ` · ${recInt(r.servings)} portioner` : ""}</p>
+    <p class="sub">${esc(r.title || "")}${drink ? ` · ${glas} glas` : detailState.servings ? ` · ${detailState.servings} portioner` : r.servings ? ` · ${recInt(r.servings)} portioner` : ""}</p>
     <p class="meta" style="justify-content:flex-start;margin:4px 0 8px">Tryck på det du redan har hemma – det kommer inte med på listan.</p>
     <div class="shp-pick">${lines.map((l, i) => `<button class="shp-row ${home.has(l) ? "home" : ""}" data-i="${i}"><span class="bx"></span><span class="tx">${esc(l)}</span><span class="tag">${isStaple(l) ? "alltid hemma" : "hemma"}</span></button>`).join("")}</div>
     <p class="shp-staple-hint">Håll inne på en rad (eller dubbeltryck) för att markera den som <b>alltid hemma</b>.</p>
@@ -4784,7 +4787,7 @@ function barPic(r, info, opt){
 }
 function barIngNames(r){ return (r.ingredients || []).filter(x => !x.startsWith("#")).map(x => barIngSplit(x)[1].replace(/\s*\(.*?\)\s*/g, " ").trim()).filter(Boolean).slice(0, 3).join(", "); }
 function barIngSplit(line){
-  const m = String(line).match(/^\s*((?:ca\s+)?[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛,.\/\s–-]*?)\s*(?:(cl|ml|dl|l|msk|tsk|krm|st|g|stänk|skvätt|klyftor|klyfta|skivor|skiva|kvistar|kvist|blad|droppar|droppe)(?![a-zåäöé]))?\.?\s*([^\d\s,.\/–½¼¾⅓⅔⅛-].*)$/i);
+  const m = String(line).match(/^\s*((?:ca\s+)?[\d½¼¾⅓⅔⅛][\d½¼¾⅓⅔⅛,.\/\s–-]*?)\s*(?:(cl|ml|dl|l|msk|tsk|krm|st|g|pkt|paket|stänk|skvätt|klyftor|klyfta|skivor|skiva|kvistar|kvist|blad|droppar|droppe)(?![a-zåäöé]))?\.?\s*([^\d\s,.\/–½¼¾⅓⅔⅛-].*)$/i);
   if (!m) return ["", String(line)];
   return [m[1].trim() + (m[2] ? " " + m[2] : ""), m[3]];
 }
@@ -4870,11 +4873,6 @@ function renderDrink(r){
   const kick = [i.base, ...(r.tags || []).filter(t => t !== "dryck" && ["fest", "jul", "vardag"].includes(t)).map(t => t[0].toUpperCase() + t.slice(1))].join(" · ");
   const spec = [[i.glass, "Glas"], [i.method, "Metod"], [i.garnish, "Garnering"]].filter(x => x[0]);
   let n = 0;
-  const ings = (r.ingredients || []).map(l => {
-    if (l.startsWith("#")) return `<li class="bh">${esc(l.replace(/^#\s*/, ""))}</li>`;
-    const [amt, name] = barIngSplit(scaleLine(l, f));
-    return `<li><b>${esc(amt)}</b><span>${esc(name)}</span></li>`;
-  }).join("");
   const mixing = barMixing(r), mdone = mixing ? (cookSession.done || {}) : (detailState.done || {});
   const nextI = mixing ? (r.steps || []).findIndex((s, k) => !s.startsWith("#") && !mdone["s" + k]) : -1;
   // B Portalen (dec 2026): matsidans upplägg i barens stil – stjärnor, Handla · Börja blanda, kryssrutor, knapprutor
@@ -4904,7 +4902,7 @@ function renderDrink(r){
       ${spec.length ? `<div class="dk-spec" style="grid-template-columns:repeat(${spec.length},1fr)">${spec.map(([v, l]) => `<div><b>${esc(v)}</b><span class="bsc">${l}</span></div>`).join("")}</div>` : ""}
       <div class="dk2-cols">
         <div class="dk2-col"><div class="dk-hd"><span>Ingredienser</span><div class="dk-step" role="group" aria-label="Antal glas"><button data-a="barserv" data-n="${Math.max(1, serv - 1)}" aria-label="Färre glas" ${serv <= 1 ? "disabled" : ""}>−</button><span>${serv} glas</span><button data-a="barserv" data-n="${Math.min(50, serv + 1)}" aria-label="Fler glas">+</button></div></div>
-        <ul class="dk-ing">${ings || `<li><span>Inga ingredienser än.</span></li>`}</ul></div>
+        ${lagIngsHtml(r, serv, f)}</div>
         <div class="dk2-col">${steps ? `<div class="dk-hd"><span>Så gör du</span></div><ol class="dk-steps${mixing ? " mixing" : ""}">${steps}</ol>` : ""}${mixing ? barMixedHtml(r) : ""}</div>
       </div>
       ${notesPanelHtml(r, NOTE_BAR_OPTS)}
@@ -5754,6 +5752,104 @@ document.addEventListener("submit", function(e){
   e.preventDefault();
   var inp = document.getElementById("matb-input"); var q = inp.value.trim(); if (!q) return;
   inp.value = ""; inp.blur(); matBarAsk(null, q);
+});
+
+// ---------- Lag som egen sats i drinkar (dec 2026) ----------
+// "# Saffranssockerlag (räcker till 5 glas)" = raderna fram till nästa rubrik är en sats som inte räknas per glas.
+// Satsen står still upp till antalet och ökar sedan i steg där lagens minsta heltal förblir ett heltal.
+function lagHead(line){
+  var m = /^#+\s*(.*?)[\s(,–-]*räcker\s+till\s+(?:ca\s+)?(\d+)\s*(?:glas|drinkar|drink|st)?\s*\)?\s*$/i.exec(String(line));
+  return m && +m[2] > 0 ? { name: m[1].trim() || "Lag", n: +m[2] } : null;
+}
+function lagWhole(line){   // radens mängd om den är ett heltal, annars 0
+  var m = /^\s*(\d+)(?!\d|[.,]\d|\s*[\/½¼¾⅓⅔⅛]|\s+\d+\/\d|\s*[-–]\s*\d)/.exec(String(line));
+  return m ? +m[1] : 0;
+}
+function lagFactor(lines, n, glas){
+  if (glas <= n) return 1;
+  var whole = lines.map(lagWhole).filter(Boolean), m = whole.length ? Math.min.apply(null, whole) : 1;
+  return Math.max(1, Math.ceil(glas * m / n - 1e-9) / m);
+}
+function lagGroups(list){
+  var gs = [{ head: null, lag: null, lines: [] }];
+  (list || []).forEach(function(l){
+    if (String(l).startsWith("#")) gs.push({ head: String(l).replace(/^#+\s*/, ""), lag: lagHead(l), lines: [] });
+    else gs[gs.length - 1].lines.push(l);
+  });
+  return gs;
+}
+function lagKey(r, name){ return "lagHome:" + r.id + ":" + name.toLowerCase(); }
+function lagAtHome(r, name){ try { return localStorage.getItem(lagKey(r, name)) === "1"; } catch (e) { return false; } }
+function lagIngsHtml(r, glas, f){
+  var row = function(l, k){ var p = barIngSplit(scaleLine(l, k)); return '<li><b>' + esc(p[0]) + '</b><span>' + esc(p[1]) + '</span></li>'; };
+  if (!(r.ingredients || []).length) return '<ul class="dk-ing"><li><span>Inga ingredienser än.</span></li></ul>';
+  return lagGroups(r.ingredients).map(function(g){
+    if (!g.lag) {
+      var li = (g.head != null ? '<li class="bh">' + esc(g.head) + '</li>' : "") + g.lines.map(function(l){ return row(l, f); }).join("");
+      return li ? '<ul class="dk-ing">' + li + '</ul>' : "";
+    }
+    var k = lagFactor(g.lines, g.lag.n, glas), hem = lagAtHome(r, g.lag.name), till = Math.floor(k * g.lag.n + 1e-9);
+    var pill = hem ? "finns hemma" : k === 1 ? "1 sats" : Number.isInteger(k) ? k + " satser" : "ökad sats";
+    return '<div class="dk-lag"><div class="dk-lag-h"><b>' + esc(g.lag.name) + '</b><em>' + pill + '</em></div>'
+      + (hem ? "" : '<div class="dk-lag-s">Räcker till ' + till + ' glas' + (k > 1 ? ' (grundsats ' + g.lag.n + ')' : "") + '</div><ul class="dk-ing">' + g.lines.map(function(l){ return row(l, k); }).join("") + '</ul>')
+      + '<button class="dk-lag-k' + (hem ? " on" : "") + '" data-a="laghome" data-n="' + esc(g.lag.name) + '" role="checkbox" aria-checked="' + hem + '"><i aria-hidden="true">' + (hem ? "✓" : "") + '</i>Finns redan i kylen</button></div>';
+  }).join("");
+}
+// Inköpslistan: samma räkning som på drinksidan, och en lag som finns i kylen kommer inte med
+function lagShopLines(r, glas, f){
+  return lagGroups(r.ingredients).flatMap(function(g){
+    if (g.lag && lagAtHome(r, g.lag.name)) return [];
+    var k = g.lag ? lagFactor(g.lines, g.lag.n, glas) : f;
+    return g.lines.map(function(l){ return scaleLine(l, k); });
+  });
+}
+// "3 cl saffranssockerlag" köps inte, den görs av lagens egna ingredienser
+function lagIsOwn(r, line){
+  var k = shopIngKey(line);
+  return lagGroups(r.ingredients).some(function(g){ return g.lag && g.lag.name.toLowerCase() === k; });
+}
+document.addEventListener("click", function(e){
+  var el = e.target.closest && e.target.closest('[data-a="laghome"]'); if (!el) return;
+  var r = recipes.find(function(x){ return x.id === view.id; }); if (!r) return;
+  try { if (lagAtHome(r, el.dataset.n)) localStorage.removeItem(lagKey(r, el.dataset.n)); else localStorage.setItem(lagKey(r, el.dataset.n), "1"); } catch (err) {}
+  render();
+});
+// Redigera: en ruta per rubrik i en drink, valet skrivs i själva rubriken
+function lagEditHtml(list, tags){
+  if (!(tags || []).includes("dryck")) return "";
+  return (list || []).map(function(l, i){
+    if (!String(l).trim().startsWith("#")) return "";
+    var g = lagHead(String(l).trim()), name = g ? g.name : String(l).trim().replace(/^#+\s*/, "");
+    if (!name) return "";
+    return '<div class="lag-e" data-i="' + i + '"><b>' + esc(name) + '</b>'
+      + '<label><input type="radio" name="lag-' + i + '" value="glas"' + (g ? "" : " checked") + '>Följer antalet glas</label>'
+      + '<label><input type="radio" name="lag-' + i + '" value="sats"' + (g ? " checked" : "") + '>Egen sats, räcker till <input type="number" min="1" max="999" inputmode="numeric" aria-label="Antal glas satsen räcker till" value="' + (g ? g.n : "") + '"> glas</label></div>';
+  }).join("");
+}
+function lagEditDraw(){
+  var f = document.getElementById("f"), box = document.getElementById("lagEdit"); if (!f || !box) return;
+  box.innerHTML = lagEditHtml(f.elements.ingredients.value.split("\n"), f.elements.tags.value.split(",").map(function(t){ return t.trim().toLowerCase(); }));
+}
+function lagEditWrite(box, n){
+  var ta = document.getElementById("f").elements.ingredients, rows = ta.value.split("\n"), i = +box.dataset.i;
+  var g = lagHead(String(rows[i]).trim()), name = g ? g.name : String(rows[i]).trim().replace(/^#+\s*/, "");
+  rows[i] = "# " + name + (n > 0 ? " (räcker till " + n + " glas)" : "");
+  ta.value = rows.join("\n");
+}
+document.addEventListener("input", function(e){
+  if (e.target.name === "ingredients" && e.target.closest("#f")) { lagEditDraw(); return; }
+  var box = e.target.closest && e.target.closest(".lag-e"); if (!box) return;
+  var num = box.querySelector('input[type="number"]');
+  if (e.target.type === "radio") {
+    if (e.target.value === "glas") { num.value = ""; lagEditWrite(box, 0); }
+    else num.focus();
+    return;
+  }
+  box.querySelector('input[value="sats"]').checked = true;
+  lagEditWrite(box, Math.floor(+num.value) || 0);
+});
+document.addEventListener("click", function(e){   // nyckelordet dryck kan slås av och på medan man redigerar
+  if (e.target.closest && e.target.closest("#tagPick, #newTagBtn")) setTimeout(lagEditDraw, 0);
 });
 
 // Säkerhet (dec 2026): fält som andra än ägaren kan ändra (patch_recipe) eller som kommer från nätet
