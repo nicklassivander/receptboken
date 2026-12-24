@@ -1584,6 +1584,8 @@ const errText = err => {
   const m = (err && err.message) || "";
   if (/rate|too many/i.test(m)) return "För många försök. Vänta en stund och försök igen.";
   if (/invalid login credentials/i.test(m)) return "Fel e-post eller lösenord. Har du inte valt lösenord än? Använd inloggningslänken nedan.";
+  if (/signups not allowed/i.test(m)) return "Du har inget konto än. Säg till Nicklas, så skapar han det.";
+  if (mailBlocked(m)) return "Appen kan inte mejla till den här adressen än. Säg till Nicklas.";
   if (/email not confirmed/i.test(m)) return "E-postadressen är inte bekräftad. Använd inloggningslänken nedan.";
   return "Det gick inte: " + (m || "okänt fel");
 };
@@ -1935,6 +1937,7 @@ async function refreshRequests(){
   if (!can("admin")) return [];
   try {
     const { data, error } = await sb.rpc("recipe_admin_list_requests");
+    reqLoadErr = error ? (error.message || "okänt fel") : "";
     if (error) return [];
     const before = pendingReqs; pendingReqs = (data || []).length;
     if (pendingReqs && !before && view.name === "list") toast(pendingReqs === 1 ? "1 ny förfrågan om tillgång – se Konto" : pendingReqs + " nya förfrågningar om tillgång – se Konto");
@@ -1945,7 +1948,7 @@ async function refreshRequests(){
 async function renderRequests(){
   const box = $id("uReqs"); if (!box) return;
   const list = await refreshRequests();
-  if (!list.length) { box.innerHTML = ""; return; }
+  if (!list.length) { box.innerHTML = reqLoadErr ? `<p class="err">Kunde inte hämta förfrågningar: ${esc(reqLoadErr)}</p>` : ""; return; }
   box.innerHTML = `<h3 style="margin:4px 0 6px;font-size:18px">Vill ha tillgång</h3><div class="panel reqs" style="padding:4px 14px">${list.map(r => `
     <div class="req">
       <div><strong>${esc(r.name || r.email.split("@")[0])}</strong> <span class="meta">${esc(r.email)} · ${esc(fmtDate((r.created_at || "").slice(0, 10)))}</span></div>
@@ -2221,7 +2224,8 @@ async function sendLoginLink(email){
     if (!error) return null;
     const m = String(error.message || "");
     if (error.status === 429 || /rate limit|too many|seconds/i.test(m)) return "för många mejl har skickats den senaste timmen. Vänta en stund och tryck Skicka länk igen.";
-    if (/signups not allowed|not allowed/i.test(m)) return "nya konton är avstängda i Supabase – bjud in via Authentication → Users → Invite user.";
+    if (mailBlocked(m)) return "Supabase mejlar bara till projektets eget team tills en egen mejlserver är inkopplad (Authentication → Emails → SMTP). Skapa annars kontot med lösenord under Authentication → Users → Add user.";
+    if (/signups not allowed|not allowed/i.test(m)) return "nya konton är avstängda i Supabase. Skapa kontot med ett lösenord under Authentication → Users → Add user (kryssa i Auto Confirm User) och ge personen lösenordet.";
     return m;
   } catch (e) { return e.message || "okänt fel"; }
 }
@@ -5872,3 +5876,13 @@ function recClean(r){
   if (r.cookLog != null && !Array.isArray(r.cookLog)) r.cookLog = [];
   return r;
 }
+
+// ---------- Inbjudan och förfrågningar (dec 2026) ----------
+// Supabase inbyggda mejl går bara till projektets team: "Email address not authorized".
+var reqLoadErr = "", reqLastAt = 0;
+function mailBlocked(m){ return /not authorized/i.test(String(m || "")); }
+// Appen på hemskärmen laddas sällan om: hämta nya förfrågningar när den tas fram igen (högst en gång i minuten).
+document.addEventListener("visibilitychange", function(){
+  if (document.visibilityState !== "visible" || !sb || !loaded || !can("admin") || Date.now() - reqLastAt < 60000) return;
+  reqLastAt = Date.now(); refreshRequests();
+});
