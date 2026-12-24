@@ -1583,7 +1583,7 @@ async function showApp(session){
 const errText = err => {
   const m = (err && err.message) || "";
   if (/rate|too many/i.test(m)) return "För många försök. Vänta en stund och försök igen.";
-  if (/invalid login credentials/i.test(m)) return "Fel e-post eller lösenord. Har du inte valt lösenord än? Använd inloggningslänken nedan.";
+  if (/invalid login credentials/i.test(m)) return "Fel e-post eller lösenord. Är du ny får du lösenordet av Nicklas.";
   if (/signups not allowed/i.test(m)) return "Du har inget konto än. Säg till Nicklas, så skapar han det.";
   if (mailBlocked(m)) return "Appen kan inte mejla till den här adressen än. Säg till Nicklas.";
   if (/email not confirmed/i.test(m)) return "E-postadressen är inte bekräftad. Använd inloggningslänken nedan.";
@@ -1964,7 +1964,8 @@ async function renderRequests(){
     const { error } = await sb.rpc("recipe_admin_resolve_request", { p_id: +id, p_role: roleVal });
     let linkErr = null;
     if (!error && roleVal && req) linkErr = await sendLoginLink(req.email);
-    toast(error ? error.message : linkErr ? "Godkänd, men inloggningslänken gick inte iväg: " + linkErr : label);
+    toast(error ? error.message : linkErr ? "Godkänd – men kontot är inte klart, se texten vid Lägg till" : label);
+    if (!error && linkErr && $id("uErr")) $id("uErr").textContent = `${req.name || req.email} är godkänd, men inloggningslänken gick inte iväg: ${linkErr}`;
     renderRequests(); if (window.__reloadUsers) window.__reloadUsers();
   };
   box.querySelectorAll("[data-rok]").forEach(b => b.onclick = () => resolve(b.dataset.rok, box.querySelector(`[data-rrole="${b.dataset.rok}"]`).value, "Godkänd – personen har fått en inloggningslänk i mejlen"));
@@ -1993,8 +1994,8 @@ $id("reqForm").onsubmit = async e => {
     $id("reqToggle").parentElement.classList.add("hidden");
     $id("reqDone").classList.remove("hidden");
     $id("reqDone").innerHTML = data === "har_tillgang"
-      ? "Du har redan tillgång! Skriv din e-post ovan och tryck <b>Skicka en inloggningslänk</b>."
-      : "Tack! Din förfrågan är skickad till Nicklas.<br>När du har godkänts får du en inloggningslänk i mejlen.";
+      ? "Du har redan tillgång! Logga in ovan med din e-post och ditt lösenord. Har du inget lösenord, fråga Nicklas."
+      : "Tack! Din förfrågan är skickad till Nicklas.<br>När du har godkänts får du ett lösenord av Nicklas.";
   } catch (err) {
     $id("reqErr").textContent = /function|schema cache|does not exist/i.test(err.message || "") ? "Det går inte att begära tillgång just nu." : (err.message || "Något gick fel");
   } finally { btn.disabled = false; }
@@ -2086,7 +2087,7 @@ function renderHelp(){
 
     ${sec("Kom igång", `
       <p>Appen finns på <b>recept.sivander.com</b> och fungerar på telefon, surfplatta och dator.</p>
-      <p><b>Ny användare?</b> Tryck <b>Begär tillgång</b> på inloggningssidan. När du är godkänd får du en inloggningslänk i mejlen.</p>
+      <p><b>Ny användare?</b> Tryck <b>Begär tillgång</b> på inloggningssidan. När du är godkänd får du ett tillfälligt lösenord av Nicklas.</p>
       <p><b>Glömt lösenordet?</b> Skriv din e-post och tryck <b>Skicka en inloggningslänk</b>.</p>`, true)}
 
     ${sec("Installera appen", `
